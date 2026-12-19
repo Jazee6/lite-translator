@@ -118,8 +118,13 @@ export function shouldSkipBlock(el: Element): boolean {
   );
 }
 
+/** Not rendered, e.g. a closed popover tooltip; its text is not page content. */
+function isHidden(el: Element): boolean {
+  return el instanceof HTMLElement && el.checkVisibility?.() === false;
+}
+
 function isAtom(el: Element): boolean {
-  return ATOM_TAGS.has(el.tagName.toUpperCase()) || isOptedOut(el);
+  return ATOM_TAGS.has(el.tagName.toUpperCase()) || isOptedOut(el) || isHidden(el);
 }
 
 export class Scanner {

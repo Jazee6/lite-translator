@@ -137,6 +137,29 @@ test('translates paragraphs added after the page loaded', async ({ context, sw, 
   await expect(page.locator('#p3 lt-translation')).toContainText('[ZH] This paragraph was added');
 });
 
+test('icon buttons with hidden tooltips are not translated', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const nav = document.createElement('div');
+    nav.id = 'icons';
+    nav.innerHTML =
+      '<a href="/issues" aria-labelledby="t1"><svg width="16" height="16"></svg></a>' +
+      '<span id="t1" popover="auto" aria-hidden="true">All issues</span>' +
+      '<a href="/pulls" aria-labelledby="t2"><svg width="16" height="16"></svg></a>' +
+      '<span id="t2" popover="auto" aria-hidden="true">All pull requests</span>';
+    const p = document.createElement('p');
+    p.id = 'p3';
+    p.textContent = 'This paragraph was added together with the icons.';
+    document.querySelector('main')!.append(nav, p);
+  });
+  await expect(page.locator('#p3 lt-translation')).toContainText('[ZH]');
+  await expect(page.locator('#icons lt-translation')).toHaveCount(0);
+  await expect(page.locator('#icons a')).toHaveCount(2);
+});
+
 test('AI failures show a per-paragraph error with a working retry', async ({
   context,
   sw,
