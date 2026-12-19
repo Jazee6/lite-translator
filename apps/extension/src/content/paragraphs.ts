@@ -118,9 +118,24 @@ export function shouldSkipBlock(el: Element): boolean {
   );
 }
 
-/** Not rendered, e.g. a closed popover tooltip; its text is not page content. */
+/** Screen-reader-only text (`sr-only` and the like): out of flow, clipped to at most 1px. */
+function isVisuallyHidden(el: HTMLElement): boolean {
+  const s = getComputedStyle(el);
+  if (s.position !== 'absolute' && s.position !== 'fixed') return false;
+  const clipped =
+    s.overflow.includes('hidden') ||
+    s.overflow.includes('clip') ||
+    s.clip !== 'auto' ||
+    s.clipPath !== 'none';
+  if (!clipped) return false;
+  const r = el.getBoundingClientRect();
+  return r.width <= 1 && r.height <= 1;
+}
+
+/** Not shown on screen (a closed popover tooltip, sr-only text); its text is not page content. */
 function isHidden(el: Element): boolean {
-  return el instanceof HTMLElement && el.checkVisibility?.() === false;
+  if (!(el instanceof HTMLElement) || el === document.body) return false;
+  return !el.checkVisibility() || isVisuallyHidden(el);
 }
 
 function isAtom(el: Element): boolean {
@@ -158,8 +173,7 @@ export class Scanner {
 
   scan(root: Element, out: ParagraphCandidate[] = []): ParagraphCandidate[] {
     if (shouldSkipBlock(root)) return out;
-    if (root instanceof HTMLElement && root !== document.body && !root.checkVisibility?.())
-      return out;
+    if (isHidden(root)) return out;
     const children = [...root.childNodes];
     const hasBlock = children.some(
       (n) => n.nodeType === Node.ELEMENT_NODE && !this.isInlineDeep(n as Element),

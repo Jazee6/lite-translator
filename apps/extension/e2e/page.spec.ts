@@ -160,6 +160,32 @@ test('icon buttons with hidden tooltips are not translated', async ({ context, s
   await expect(page.locator('#icons a')).toHaveCount(2);
 });
 
+test('screen-reader-only text is not translated', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent =
+      '.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}';
+    document.head.append(style);
+    const box = document.createElement('div');
+    box.id = 'sr';
+    box.innerHTML =
+      '<h2 class="sr-only">Repository navigation</h2>' +
+      '<a href="/notifications"><svg width="16" height="16"></svg><span class="sr-only">Notifications</span></a>';
+    const p = document.createElement('p');
+    p.id = 'p3';
+    p.innerHTML =
+      'This paragraph keeps its <span class="sr-only">hidden hint</span> visible words.';
+    document.querySelector('main')!.append(box, p);
+  });
+  await expect(page.locator('#p3 lt-translation')).toContainText('[ZH]');
+  await expect(page.locator('#sr lt-translation')).toHaveCount(0);
+  await expect(page.locator('#sr a')).toHaveCount(1);
+});
+
 test('AI failures show a per-paragraph error with a working retry', async ({
   context,
   sw,
