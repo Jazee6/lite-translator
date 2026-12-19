@@ -1,0 +1,7 @@
+@import '@lite/ui/globals.css';
+
+/* Pages may style ::selection, and it inherits into the shadow tree; keep ours readable. */
+::selection {
+  background-color: color-mix(in oklab, var(--primary) 25%, transparent);
+  color: var(--foreground);
+}

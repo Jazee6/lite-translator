@@ -1,0 +1,38 @@
+{
+  "name": "@lite/extension",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "bun check",
+    "e2e": "wxt build && playwright test",
+    "check:i18n": "bun scripts/check-i18n.ts"
+  },
+  "dependencies": {
+    "@lite/core": "workspace:*",
+    "@lite/engines": "workspace:*",
+    "@lite/ui": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@webext-core/messaging": "catalog:",
+    "dexie": "catalog:",
+    "valibot": "catalog:",
+    "@tanstack/react-form": "catalog:",
+    "lucide-react": "^1.94.0"
+  },
+  "devDependencies": {
+    "wxt": "catalog:",
+    "@wxt-dev/module-react": "catalog:",
+    "typescript": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@playwright/test": "catalog:",
+    "tailwindcss": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "postcss-rem-to-responsive-pixel": "catalog:"
+  }
+}

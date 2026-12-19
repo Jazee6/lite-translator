@@ -1,0 +1,395 @@
+{
+  "extName": {
+    "message": "Lite Translator"
+  },
+  "extDescription": {
+    "message": "Immersive bilingual web translation with built-in, machine and AI engines."
+  },
+  "commandTogglePage": {
+    "message": "Translate or restore the current page"
+  },
+  "engineMicrosoftFree": {
+    "message": "Microsoft (free)"
+  },
+  "engineGoogleFree": {
+    "message": "Google (free)"
+  },
+  "engineBuiltin": {
+    "message": "Built-in (Chrome)"
+  },
+  "retry": {
+    "message": "Retry"
+  },
+  "errorConnectionLost": {
+    "message": "Connection to the extension was lost. Try again."
+  },
+  "translateSelection": {
+    "message": "Translate selection"
+  },
+  "engine": {
+    "message": "Engine"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "copy": {
+    "message": "Copy"
+  },
+  "copied": {
+    "message": "Copied"
+  },
+  "openSidePanel": {
+    "message": "Open side panel"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "translatePage": {
+    "message": "Translate this page"
+  },
+  "showOriginal": {
+    "message": "Show original"
+  },
+  "progress": {
+    "message": "$1 of $2 paragraphs"
+  },
+  "targetLanguage": {
+    "message": "Target language"
+  },
+  "displayMode": {
+    "message": "Display mode"
+  },
+  "bilingual": {
+    "message": "Bilingual"
+  },
+  "translationOnly": {
+    "message": "Translation only"
+  },
+  "fallbackNotice": {
+    "message": "$1 failed, switched to $2"
+  },
+  "builtinNeedsDownload": {
+    "message": "The built-in engine needs a language pack for this page."
+  },
+  "downloadLanguagePack": {
+    "message": "Download language pack"
+  },
+  "builtinUnavailable": {
+    "message": "The built-in engine is not available in this browser."
+  },
+  "alwaysTranslateSite": {
+    "message": "Always translate this site"
+  },
+  "neverTranslateSite": {
+    "message": "Never translate this site"
+  },
+  "alwaysTranslateLanguage": {
+    "message": "Always translate $1"
+  },
+  "pageUnavailable": {
+    "message": "This page can’t be translated"
+  },
+  "pageUnavailableHint": {
+    "message": "Browser pages and the Web Store are off limits. If the page was open before installing, reload it."
+  },
+  "tabTranslate": {
+    "message": "Translate"
+  },
+  "tabHistory": {
+    "message": "History"
+  },
+  "inputPlaceholder": {
+    "message": "Type or paste text to translate (Ctrl/⌘+Enter)"
+  },
+  "translate": {
+    "message": "Translate"
+  },
+  "enginesToCompare": {
+    "message": "Engines"
+  },
+  "searchHistory": {
+    "message": "Search history"
+  },
+  "clearHistory": {
+    "message": "Clear history"
+  },
+  "clearHistoryConfirm": {
+    "message": "Delete all Translation History on this device?"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "confirm": {
+    "message": "Confirm"
+  },
+  "delete": {
+    "message": "Delete"
+  },
+  "historyEmpty": {
+    "message": "No history yet"
+  },
+  "historyEmptyHint": {
+    "message": "Quick and selection translations appear here."
+  },
+  "sceneSelection": {
+    "message": "Selection"
+  },
+  "sceneQuick": {
+    "message": "Quick"
+  },
+  "navGeneral": {
+    "message": "General"
+  },
+  "navEngines": {
+    "message": "Engines"
+  },
+  "navAi": {
+    "message": "AI"
+  },
+  "navRules": {
+    "message": "Auto-translate"
+  },
+  "navData": {
+    "message": "Data"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "saved": {
+    "message": "Saved"
+  },
+  "saveFailed": {
+    "message": "Save failed: $1"
+  },
+  "defaultEngine": {
+    "message": "Default engine"
+  },
+  "translationStyle": {
+    "message": "Translation style"
+  },
+  "styleMuted": {
+    "message": "Muted"
+  },
+  "styleUnderline": {
+    "message": "Dashed underline"
+  },
+  "styleHighlight": {
+    "message": "Highlight"
+  },
+  "styleBlur": {
+    "message": "Reveal on hover"
+  },
+  "stylePlain": {
+    "message": "Plain"
+  },
+  "selectionTrigger": {
+    "message": "Selection translation"
+  },
+  "triggerOff": {
+    "message": "Off"
+  },
+  "triggerButton": {
+    "message": "Show a button after selecting"
+  },
+  "triggerInstant": {
+    "message": "Translate immediately"
+  },
+  "triggerModifier": {
+    "message": "Hold Alt while selecting"
+  },
+  "freeMt": {
+    "message": "Free machine translation"
+  },
+  "freeMtHint": {
+    "message": "Unofficial endpoints that may stop working. When one fails, the next enabled one in this order is used."
+  },
+  "moveUp": {
+    "message": "Move up"
+  },
+  "moveDown": {
+    "message": "Move down"
+  },
+  "lastFailure": {
+    "message": "Last failure $1: $2"
+  },
+  "googleFreeClient": {
+    "message": "Google client parameter"
+  },
+  "officialMt": {
+    "message": "Official machine translation"
+  },
+  "azureKey": {
+    "message": "Azure Translator key"
+  },
+  "azureRegion": {
+    "message": "Azure region"
+  },
+  "googleCloudKey": {
+    "message": "Google Cloud API key"
+  },
+  "keysSyncNotice": {
+    "message": "API keys are stored with your settings and sync through your browser account to your other devices."
+  },
+  "aiProviders": {
+    "message": "AI providers"
+  },
+  "addProvider": {
+    "message": "Add provider"
+  },
+  "editProvider": {
+    "message": "Edit provider"
+  },
+  "providerName": {
+    "message": "Name"
+  },
+  "protocol": {
+    "message": "Protocol"
+  },
+  "baseUrl": {
+    "message": "Base URL"
+  },
+  "apiKey": {
+    "message": "API key"
+  },
+  "models": {
+    "message": "Models (one per line)"
+  },
+  "testConnection": {
+    "message": "Test"
+  },
+  "testOk": {
+    "message": "Works: $1"
+  },
+  "testFailed": {
+    "message": "Failed: $1"
+  },
+  "deleteProviderConfirm": {
+    "message": "Delete provider $1?"
+  },
+  "providersEmpty": {
+    "message": "No AI providers yet"
+  },
+  "providersEmptyHint": {
+    "message": "Add an OpenAI-compatible, Anthropic or Gemini endpoint with your own key."
+  },
+  "errRequired": {
+    "message": "Required"
+  },
+  "errUrl": {
+    "message": "Enter a valid URL"
+  },
+  "errModels": {
+    "message": "Add at least one model"
+  },
+  "termList": {
+    "message": "Term List"
+  },
+  "termListHint": {
+    "message": "Applied by AI engines only."
+  },
+  "termSource": {
+    "message": "Source term"
+  },
+  "termTarget": {
+    "message": "Translation"
+  },
+  "add": {
+    "message": "Add"
+  },
+  "customPrompt": {
+    "message": "Custom prompt"
+  },
+  "customPromptHint": {
+    "message": "Extra requirements for AI engines, e.g. tone or audience."
+  },
+  "importJson": {
+    "message": "Import JSON"
+  },
+  "exportJson": {
+    "message": "Export JSON"
+  },
+  "importFailed": {
+    "message": "Import failed: $1"
+  },
+  "imported": {
+    "message": "Imported"
+  },
+  "alwaysSites": {
+    "message": "Always translate sites"
+  },
+  "neverSites": {
+    "message": "Never translate sites"
+  },
+  "alwaysLanguages": {
+    "message": "Always translate languages"
+  },
+  "sitePlaceholder": {
+    "message": "example.com"
+  },
+  "listEmpty": {
+    "message": "None"
+  },
+  "cache": {
+    "message": "Translation cache"
+  },
+  "cacheEntries": {
+    "message": "$1 cached paragraphs"
+  },
+  "clearCache": {
+    "message": "Clear cache"
+  },
+  "clearCacheConfirm": {
+    "message": "Delete all cached translations?"
+  },
+  "backup": {
+    "message": "Backup"
+  },
+  "includeKeys": {
+    "message": "Include API keys"
+  },
+  "shortcuts": {
+    "message": "Keyboard shortcuts"
+  },
+  "shortcutsHint": {
+    "message": "Alt+A translates or restores the page. Change shortcuts at chrome://extensions/shortcuts."
+  },
+  "errSite": {
+    "message": "Enter a domain such as example.com or *.example.com"
+  },
+  "errAzureRegion": {
+    "message": "Region is required with an Azure key"
+  },
+  "errPromptLength": {
+    "message": "Keep it under 2000 characters"
+  },
+  "errFileFormat": {
+    "message": "The file format is not valid"
+  },
+  "theme": {
+    "message": "Theme"
+  },
+  "themeSystem": {
+    "message": "System"
+  },
+  "themeLight": {
+    "message": "Light"
+  },
+  "themeDark": {
+    "message": "Dark"
+  },
+  "tabPage": {
+    "message": "Page"
+  },
+  "tabQuick": {
+    "message": "Quick"
+  },
+  "addTerm": {
+    "message": "Add term"
+  },
+  "addSite": {
+    "message": "Add site"
+  },
+  "addLanguage": {
+    "message": "Add language"
+  }
+}

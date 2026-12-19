@@ -1,0 +1,49 @@
+{
+  "name": "lite-translator",
+  "private": true,
+  "type": "module",
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "typescript": "^7.1.2",
+      "react": "^19.3.1",
+      "react-dom": "^19.3.1",
+      "@types/react": "^19.3.4",
+      "@types/react-dom": "^19.3.0",
+      "wxt": "^0.21.5",
+      "@wxt-dev/module-react": "^1.2.2",
+      "tailwindcss": "^4.3.5",
+      "@tailwindcss/vite": "^4.3.5",
+      "ai": "^7.1.14",
+      "@ai-sdk/openai-compatible": "^3.0.109",
+      "@ai-sdk/anthropic": "^4.0.125",
+      "@ai-sdk/google": "^4.0.145",
+      "dexie": "^4.4.7",
+      "valibot": "^1.6.0",
+      "@tanstack/react-form": "^1.33.6",
+      "@webext-core/messaging": "^4.0.2",
+      "postcss-rem-to-responsive-pixel": "^7.0.9",
+      "@types/bun": "^1.5.0",
+      "@playwright/test": "^1.66.1"
+    }
+  },
+  "scripts": {
+    "dev": "bun run --filter @lite/extension dev",
+    "build": "bun run --filter @lite/extension build",
+    "zip": "bun run --filter @lite/extension zip",
+    "typecheck": "bun run --filter '*' typecheck",
+    "lint": "bun lint --type-aware",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "test": "bun test",
+    "e2e": "bun run --filter @lite/extension e2e",
+    "check:i18n": "bun run --filter @lite/extension check:i18n"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,395 @@
+{
+  "extName": {
+    "message": "氢翻译"
+  },
+  "extDescription": {
+    "message": "沉浸式双语网页翻译，支持浏览器内置、机器翻译与 AI 引擎。"
+  },
+  "commandTogglePage": {
+    "message": "翻译或还原当前页面"
+  },
+  "engineMicrosoftFree": {
+    "message": "Microsoft（免费）"
+  },
+  "engineGoogleFree": {
+    "message": "Google（免费）"
+  },
+  "engineBuiltin": {
+    "message": "浏览器内置（Chrome）"
+  },
+  "retry": {
+    "message": "重试"
+  },
+  "errorConnectionLost": {
+    "message": "与扩展的连接已断开，请重试。"
+  },
+  "translateSelection": {
+    "message": "翻译选中文本"
+  },
+  "engine": {
+    "message": "翻译引擎"
+  },
+  "close": {
+    "message": "关闭"
+  },
+  "copy": {
+    "message": "复制"
+  },
+  "copied": {
+    "message": "已复制"
+  },
+  "openSidePanel": {
+    "message": "打开侧边栏"
+  },
+  "settings": {
+    "message": "设置"
+  },
+  "translatePage": {
+    "message": "翻译此页"
+  },
+  "showOriginal": {
+    "message": "显示原文"
+  },
+  "progress": {
+    "message": "已翻译 $1 / $2 段"
+  },
+  "targetLanguage": {
+    "message": "目标语言"
+  },
+  "displayMode": {
+    "message": "显示模式"
+  },
+  "bilingual": {
+    "message": "双语对照"
+  },
+  "translationOnly": {
+    "message": "仅译文"
+  },
+  "fallbackNotice": {
+    "message": "$1 不可用，已回退到 $2"
+  },
+  "builtinNeedsDownload": {
+    "message": "内置引擎需要先下载此页面的语言包。"
+  },
+  "downloadLanguagePack": {
+    "message": "下载语言包"
+  },
+  "builtinUnavailable": {
+    "message": "当前浏览器不支持内置引擎。"
+  },
+  "alwaysTranslateSite": {
+    "message": "总是翻译此站点"
+  },
+  "neverTranslateSite": {
+    "message": "从不翻译此站点"
+  },
+  "alwaysTranslateLanguage": {
+    "message": "总是翻译$1"
+  },
+  "pageUnavailable": {
+    "message": "此页面无法翻译"
+  },
+  "pageUnavailableHint": {
+    "message": "浏览器内置页面与应用商店无法注入；如果页面在安装前已打开，请刷新后重试。"
+  },
+  "tabTranslate": {
+    "message": "翻译"
+  },
+  "tabHistory": {
+    "message": "历史"
+  },
+  "inputPlaceholder": {
+    "message": "输入或粘贴要翻译的文本（Ctrl/⌘+Enter）"
+  },
+  "translate": {
+    "message": "翻译"
+  },
+  "enginesToCompare": {
+    "message": "对比引擎"
+  },
+  "searchHistory": {
+    "message": "搜索历史"
+  },
+  "clearHistory": {
+    "message": "清空历史"
+  },
+  "clearHistoryConfirm": {
+    "message": "确定删除本机的全部翻译历史吗？"
+  },
+  "cancel": {
+    "message": "取消"
+  },
+  "confirm": {
+    "message": "确认"
+  },
+  "delete": {
+    "message": "删除"
+  },
+  "historyEmpty": {
+    "message": "暂无翻译历史"
+  },
+  "historyEmptyHint": {
+    "message": "快捷翻译与划词翻译的结果会显示在这里。"
+  },
+  "sceneSelection": {
+    "message": "划词"
+  },
+  "sceneQuick": {
+    "message": "快捷"
+  },
+  "navGeneral": {
+    "message": "通用"
+  },
+  "navEngines": {
+    "message": "翻译引擎"
+  },
+  "navAi": {
+    "message": "AI 增强"
+  },
+  "navRules": {
+    "message": "自动翻译"
+  },
+  "navData": {
+    "message": "数据"
+  },
+  "save": {
+    "message": "保存"
+  },
+  "saved": {
+    "message": "已保存"
+  },
+  "saveFailed": {
+    "message": "保存失败：$1"
+  },
+  "defaultEngine": {
+    "message": "默认引擎"
+  },
+  "translationStyle": {
+    "message": "译文样式"
+  },
+  "styleMuted": {
+    "message": "弱化颜色"
+  },
+  "styleUnderline": {
+    "message": "虚线下划线"
+  },
+  "styleHighlight": {
+    "message": "背景高亮"
+  },
+  "styleBlur": {
+    "message": "悬停显示"
+  },
+  "stylePlain": {
+    "message": "无样式"
+  },
+  "selectionTrigger": {
+    "message": "划词翻译触发方式"
+  },
+  "triggerOff": {
+    "message": "关闭"
+  },
+  "triggerButton": {
+    "message": "选中后显示按钮"
+  },
+  "triggerInstant": {
+    "message": "选中即翻译"
+  },
+  "triggerModifier": {
+    "message": "按住 Alt 选中"
+  },
+  "freeMt": {
+    "message": "免费机翻"
+  },
+  "freeMtHint": {
+    "message": "非官方端点，可能随时失效；失败时按此顺序改用下一个已启用的免费机翻。"
+  },
+  "moveUp": {
+    "message": "上移"
+  },
+  "moveDown": {
+    "message": "下移"
+  },
+  "lastFailure": {
+    "message": "最近失败 $1：$2"
+  },
+  "googleFreeClient": {
+    "message": "Google client 参数"
+  },
+  "officialMt": {
+    "message": "官方机翻"
+  },
+  "azureKey": {
+    "message": "Azure Translator 密钥"
+  },
+  "azureRegion": {
+    "message": "Azure 区域"
+  },
+  "googleCloudKey": {
+    "message": "Google Cloud API 密钥"
+  },
+  "keysSyncNotice": {
+    "message": "API 密钥与设置一起保存，并通过浏览器账号同步到你的其他设备。"
+  },
+  "aiProviders": {
+    "message": "AI 服务商"
+  },
+  "addProvider": {
+    "message": "添加服务商"
+  },
+  "editProvider": {
+    "message": "编辑服务商"
+  },
+  "providerName": {
+    "message": "名称"
+  },
+  "protocol": {
+    "message": "协议类型"
+  },
+  "baseUrl": {
+    "message": "接口地址"
+  },
+  "apiKey": {
+    "message": "密钥"
+  },
+  "models": {
+    "message": "模型（每行一个）"
+  },
+  "testConnection": {
+    "message": "测试连接"
+  },
+  "testOk": {
+    "message": "连接成功：$1"
+  },
+  "testFailed": {
+    "message": "连接失败：$1"
+  },
+  "deleteProviderConfirm": {
+    "message": "确定删除服务商 $1 吗？"
+  },
+  "providersEmpty": {
+    "message": "尚未添加 AI 服务商"
+  },
+  "providersEmptyHint": {
+    "message": "添加 OpenAI 兼容、Anthropic 或 Gemini 接口，并填写你自己的密钥。"
+  },
+  "errRequired": {
+    "message": "必填"
+  },
+  "errUrl": {
+    "message": "请输入有效的 URL"
+  },
+  "errModels": {
+    "message": "至少填写一个模型"
+  },
+  "termList": {
+    "message": "术语表"
+  },
+  "termListHint": {
+    "message": "仅对 AI 引擎生效。"
+  },
+  "termSource": {
+    "message": "原文词"
+  },
+  "termTarget": {
+    "message": "指定译法"
+  },
+  "add": {
+    "message": "添加"
+  },
+  "customPrompt": {
+    "message": "自定义提示词"
+  },
+  "customPromptHint": {
+    "message": "对 AI 引擎的额外要求，例如语气或目标读者。"
+  },
+  "importJson": {
+    "message": "导入 JSON"
+  },
+  "exportJson": {
+    "message": "导出 JSON"
+  },
+  "importFailed": {
+    "message": "导入失败：$1"
+  },
+  "imported": {
+    "message": "已导入"
+  },
+  "alwaysSites": {
+    "message": "总是翻译的站点"
+  },
+  "neverSites": {
+    "message": "从不翻译的站点"
+  },
+  "alwaysLanguages": {
+    "message": "总是翻译的语言"
+  },
+  "sitePlaceholder": {
+    "message": "example.com"
+  },
+  "listEmpty": {
+    "message": "暂无"
+  },
+  "cache": {
+    "message": "译文缓存"
+  },
+  "cacheEntries": {
+    "message": "已缓存 $1 段译文"
+  },
+  "clearCache": {
+    "message": "清空缓存"
+  },
+  "clearCacheConfirm": {
+    "message": "确定删除全部译文缓存吗？"
+  },
+  "backup": {
+    "message": "备份"
+  },
+  "includeKeys": {
+    "message": "包含 API 密钥"
+  },
+  "shortcuts": {
+    "message": "快捷键"
+  },
+  "shortcutsHint": {
+    "message": "Alt+A 翻译或还原当前页；可在 chrome://extensions/shortcuts 修改。"
+  },
+  "errSite": {
+    "message": "请输入域名，例如 example.com 或 *.example.com"
+  },
+  "errAzureRegion": {
+    "message": "填写 Azure 密钥时必须填写区域"
+  },
+  "errPromptLength": {
+    "message": "请控制在 2000 字以内"
+  },
+  "errFileFormat": {
+    "message": "文件格式不正确"
+  },
+  "theme": {
+    "message": "主题"
+  },
+  "themeSystem": {
+    "message": "跟随系统"
+  },
+  "themeLight": {
+    "message": "浅色"
+  },
+  "themeDark": {
+    "message": "深色"
+  },
+  "tabPage": {
+    "message": "网页翻译"
+  },
+  "tabQuick": {
+    "message": "快捷翻译"
+  },
+  "addTerm": {
+    "message": "添加术语"
+  },
+  "addSite": {
+    "message": "添加站点"
+  },
+  "addLanguage": {
+    "message": "添加语言"
+  }
+}

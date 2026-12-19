@@ -1,0 +1,180 @@
+import { expect, msg, seed, test } from './fixtures';
+
+test('popup translates the page, switches display mode and restores the original DOM', async ({
+  context,
+  sw,
+  mock,
+  extensionId,
+}) => {
+  await seed(sw, mock);
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  const original = await page.locator('main').innerHTML();
+  const p1 = await page.locator('#p1').innerText();
+
+  // The popup reads the active tab of the current window.
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.bringToFront();
+  await popup.reload();
+  await popup.getByRole('button', { name: await msg(sw, 'translatePage') }).click();
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+
+  await popup.getByRole('button', { name: await msg(sw, 'translationOnly') }).click();
+  await expect(page.locator('#p1')).toHaveText(/^\[ZH\] The quick brown fox/);
+  await expect(page.locator('#p2 a[href="https://example.com/docs"]')).toHaveCount(1);
+
+  await popup.getByRole('button', { name: await msg(sw, 'bilingual') }).click();
+  await expect(page.locator('#p1')).toHaveText(new RegExp('^' + p1));
+
+  await popup.getByRole('button', { name: await msg(sw, 'showOriginal') }).click();
+  await expect(page.locator('lt-translation')).toHaveCount(0);
+  expect(await page.locator('main').innerHTML()).toBe(original);
+});
+
+test('context menu title follows the page state', async ({ context, sw, mock, extensionId }) => {
+  await seed(sw, mock);
+  await sw.evaluate(() => {
+    const g = globalThis as unknown as { titles: string[] };
+    g.titles = [];
+    const update = chrome.contextMenus.update.bind(chrome.contextMenus);
+    chrome.contextMenus.update = ((id: string, props: chrome.contextMenus.UpdateProperties) => {
+      g.titles.push(String(props.title));
+      return update(id, props);
+    }) as typeof chrome.contextMenus.update;
+  });
+  const titles = () =>
+    sw.evaluate(() => (globalThis as unknown as { titles: string[] }).titles.at(-1));
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect.poll(titles).toBe(await msg(sw, 'translatePage'));
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.bringToFront();
+  await popup.reload();
+  await popup.getByRole('button', { name: await msg(sw, 'translatePage') }).click();
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await expect.poll(titles).toBe(await msg(sw, 'showOriginal'));
+});
+
+test('selection translation is off by default', async ({ context, sw, mock }) => {
+  await sw.evaluate(() => chrome.storage.sync.clear());
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await page.locator('#p1').selectText();
+  await page.locator('#p1').dispatchEvent('mouseup');
+  await page.waitForTimeout(300);
+  await expect(
+    page
+      .locator('lite-translator-ui')
+      .getByRole('button', { name: await msg(sw, 'translateSelection') }),
+  ).toHaveCount(0);
+});
+
+test('setting changes reach open pages without a reload', async ({ context, sw, mock }) => {
+  await sw.evaluate(() => chrome.storage.sync.clear());
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await page.waitForTimeout(300);
+  await sw.evaluate(() => chrome.storage.sync.set({ general: { selectionTrigger: 'button' } }));
+  const button = page
+    .locator('lite-translator-ui')
+    .getByRole('button', { name: await msg(sw, 'translateSelection') });
+  await expect(async () => {
+    await page.locator('#p1').selectText();
+    await page.locator('#p1').dispatchEvent('mouseup');
+    await expect(button).toBeVisible({ timeout: 500 });
+  }).toPass();
+});
+
+test('selection UI stays above positioned page elements', async ({ context, sw, mock }) => {
+  await seed(sw, mock);
+  await sw.evaluate(() =>
+    chrome.storage.sync
+      .get('general')
+      .then(({ general }) =>
+        chrome.storage.sync.set({ general: { ...general, selectionTrigger: 'button' } }),
+      ),
+  );
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await page.evaluate(() => {
+    const cover = document.createElement('div');
+    cover.style.cssText = 'position:fixed;inset:0;z-index:2147483000;';
+    document.body.prepend(cover);
+  });
+  await page.locator('#p1').selectText();
+  await page.locator('#p1').dispatchEvent('mouseup');
+  const ui = page.locator('lite-translator-ui');
+  // click() fails if the cover intercepts the pointer.
+  await ui.getByRole('button', { name: await msg(sw, 'translateSelection') }).click();
+  await expect(ui.getByText('[ZH] The quick brown fox')).toBeVisible();
+  await ui.getByRole('button', { name: await msg(sw, 'close') }).click();
+  await expect(ui.getByText('[ZH] The quick brown fox')).toHaveCount(0);
+});
+
+test('options header links to GitHub', async ({ context, extensionId }) => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(options.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/Jazee6/lite-translator',
+  );
+});
+
+test('translates paragraphs added after the page loaded', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const p = document.createElement('p');
+    p.id = 'p3';
+    p.textContent = 'This paragraph was added later by the page script.';
+    document.querySelector('main')!.append(p);
+  });
+  await expect(page.locator('#p3 lt-translation')).toContainText('[ZH] This paragraph was added');
+});
+
+test('AI failures show a per-paragraph error with a working retry', async ({
+  context,
+  sw,
+  mock,
+}) => {
+  await seed(sw, mock, { alwaysSite: true });
+  mock.failing = true;
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  const retry = page.locator('#p1 lt-translation [data-lt-retry]');
+  await expect(retry).toHaveText(await msg(sw, 'retry'));
+
+  mock.failing = false;
+  await retry.click();
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH] The quick brown fox');
+});
+
+test('works on pages with a strict CSP (styles included)', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/csp');
+  const tr = page.locator('#p1 lt-translation');
+  await expect(tr).toContainText('[ZH]');
+  // Page style sheet applied: block display + muted opacity.
+  expect(await tr.evaluate((el) => getComputedStyle(el).display)).toBe('block');
+  expect(await tr.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.78');
+
+  await page.locator('#p2').selectText();
+  await page.locator('#p2').dispatchEvent('mouseup');
+  const button = page.locator('lite-translator-ui').getByRole('button', {
+    name: await msg(sw, 'translateSelection'),
+  });
+  await expect(button).toBeVisible();
+  const styles = await button.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { radius: s.borderTopLeftRadius, shadow: s.boxShadow, position: s.position };
+  });
+  expect(styles.position).toBe('fixed');
+  expect(styles.radius).not.toBe('0px');
+  expect(styles.shadow).not.toBe('none');
+});

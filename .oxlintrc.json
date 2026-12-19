@@ -1,0 +1,11 @@
+{
+  "plugins": ["typescript", "react", "unicorn", "oxc", "import"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "ignorePatterns": ["**/.output/**", "**/.wxt/**", "**/node_modules/**"],
+  "rules": {
+    "react/react-in-jsx-scope": "off"
+  }
+}

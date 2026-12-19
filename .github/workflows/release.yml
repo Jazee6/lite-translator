@@ -1,0 +1,47 @@
+name: Release
+
+# Push a tag like v0.1.0 to build, attach the zip to a GitHub release and submit to the stores.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+
+      - name: Set version from tag
+        run: |
+          bun -e "const f = 'apps/extension/package.json'; const p = await Bun.file(f).json(); p.version = process.env.GITHUB_REF_NAME.replace(/^v/, ''); await Bun.write(f, JSON.stringify(p, null, 2) + '\n');"
+
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run check:i18n
+
+      - name: Zip
+        working-directory: apps/extension
+        run: bun run zip
+
+      - name: GitHub release
+        working-directory: apps/extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" .output/*-chrome.zip --generate-notes
+
+      - name: Submit to Chrome Web Store and Edge Add-ons
+        working-directory: apps/extension
+        run: bunx wxt submit --chrome-zip .output/*-chrome.zip --edge-zip .output/*-chrome.zip
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
