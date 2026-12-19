@@ -1,6 +1,6 @@
 import type { InlineOutput } from '@lite/core';
 import type { DisplayMode, TranslationStyle } from '../settings';
-import { OWN_TAG } from './paragraphs';
+import { isVisualAtom, OWN_TAG } from './paragraphs';
 
 export interface RenderTarget {
   host: Element;
@@ -20,7 +20,13 @@ function isBlockHost(t: RenderTarget): boolean {
 export function buildNodes(nodes: InlineOutput<Node>[]): Node[] {
   return nodes.map((n) => {
     if (n.type === 'text') return document.createTextNode(n.text);
-    if (n.type === 'atom') return n.slot.handle.cloneNode(true);
+    if (n.type === 'atom') {
+      const clone = n.slot.handle.cloneNode(true);
+      // Hidden by the page style sheet while the original sits next to it.
+      if (n.slot.handle instanceof Element && isVisualAtom(n.slot.handle))
+        (clone as Element).setAttribute('data-lt-media', '');
+      return clone;
+    }
     const shell = n.slot.handle.cloneNode(false) as Element;
     shell.removeAttribute('id');
     shell.append(...buildNodes(n.children));

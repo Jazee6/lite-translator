@@ -138,6 +138,17 @@ function isHidden(el: Element): boolean {
   return !el.checkVisibility() || isVisuallyHidden(el);
 }
 
+/** Atoms that draw something instead of text, shown in the translation only once it replaces the original. */
+const VISUAL_TAGS = new Set(['IMG', 'SVG', 'PICTURE', 'VIDEO', 'CANVAS']);
+
+/** A logo, an icon or an icon-only link: cloning it beside the original would show it twice. */
+export function isVisualAtom(el: Element): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (VISUAL_TAGS.has(tag)) return true;
+  if (tag === 'BR' || tag === 'WBR') return false;
+  return !textOf(el).trim();
+}
+
 function isAtom(el: Element): boolean {
   return ATOM_TAGS.has(el.tagName.toUpperCase()) || isOptedOut(el) || isHidden(el);
 }
@@ -231,6 +242,8 @@ export function toInline(nodes: Node[]): InlineInput<Node>[] {
         if (text) out.push({ type: 'text', text });
       } else if (n.nodeType === Node.ELEMENT_NODE && !isOwn(n)) {
         const el = n as Element;
+        // Not shown on the page; a clone would lose what hides it (an id-scoped rule, say).
+        if (isHidden(el)) continue;
         if (isAtom(el) || !textOf(el).trim())
           out.push({ type: 'atom', name: el.tagName.toLowerCase(), handle: el });
         else

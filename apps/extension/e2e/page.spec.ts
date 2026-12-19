@@ -186,6 +186,30 @@ test('screen-reader-only text is not translated', async ({ context, sw, mock }) 
   await expect(page.locator('#sr a')).toHaveCount(1);
 });
 
+test('logos and hidden labels are not shown twice', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = '#login [data-auth="out"]{display:none}';
+    document.head.append(style);
+    const box = document.createElement('div');
+    box.innerHTML =
+      '<div id="brand"><a href="/"><svg width="16" height="16"></svg><span>Docs</span></a></div>' +
+      '<div id="actions"><a href="/dash" id="login"><span data-auth="out">Log in</span><span data-auth="in">Dashboard</span></a></div>';
+    document.querySelector('main')!.append(box);
+  });
+  const brand = page.locator('#brand lt-translation');
+  await expect(brand).toContainText('[ZH]');
+  await expect(brand.locator('svg')).toBeHidden();
+  await expect(page.locator('#brand > a svg')).toBeVisible();
+  const actions = page.locator('#actions lt-translation');
+  await expect(actions).toContainText('Dashboard');
+  await expect(actions).not.toContainText('Log in');
+});
+
 test('AI failures show a per-paragraph error with a working retry', async ({
   context,
   sw,
