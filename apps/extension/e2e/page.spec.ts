@@ -237,7 +237,63 @@ test('flex and grid items are translated one by one', async ({ context, sw, mock
       .locator('#col a[href="/about"] > lt-translation')
       .evaluate((el) => getComputedStyle(el).display),
   ).toBe('inline');
-  await expect(page.locator('#p3 > lt-translation')).toContainText('[ZH] One sentence with');
+  await expect(page.locator('#p3 > span > lt-translation')).toContainText('[ZH] One sentence with');
+});
+
+test('a flex label hosts its translation on the same line', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.innerHTML =
+      '<div id="head" style="display:flex;align-items:center;gap:4px">' +
+      '<svg width="16" height="16"></svg><span>Getting started</span></div>';
+    document.querySelector('main')!.append(box);
+  });
+  const tr = page.locator('#head > span > lt-translation');
+  await expect(tr).toContainText('[ZH] Getting started');
+  expect(await tr.evaluate((el) => getComputedStyle(el).display)).toBe('inline');
+  await expect(page.locator('#head > lt-translation')).toHaveCount(0);
+});
+
+test('a short label in a tight flex row is not broken apart', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.innerHTML =
+      '<div style="display:flex"><a id="brand" href="/" style="display:flex;width:60px;gap:4px">' +
+      '<svg width="40" height="16"></svg><span id="badge">Docs</span></a></div>';
+    document.querySelector('main')!.append(box);
+  });
+  const tr = page.locator('#badge > lt-translation');
+  await expect(tr).toContainText('[ZH] Docs');
+  const lines = await page.locator('#badge').evaluate((el) => {
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    return Math.round(el.getBoundingClientRect().height / lh);
+  });
+  expect(lines).toBe(1);
+});
+
+test('translations identical to the original are not shown', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const nav = document.createElement('nav');
+    nav.id = 'names';
+    nav.style.display = 'flex';
+    nav.innerHTML = '<a href="/api">API</a><a href="/trust">Trust Hub</a><a href="/docs">Docs</a>';
+    document.querySelector('main')!.append(nav);
+  });
+  await expect(page.locator('#names a[href="/docs"] lt-translation')).toContainText('[ZH] Docs');
+  await expect(page.locator('#names a[href="/api"] lt-translation')).toHaveCount(0);
+  await expect(page.locator('#names a[href="/trust"] lt-translation')).toHaveCount(0);
 });
 
 test('AI failures show a per-paragraph error with a working retry', async ({

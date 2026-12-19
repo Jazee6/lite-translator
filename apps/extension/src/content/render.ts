@@ -11,6 +11,10 @@ export interface RenderTarget {
   detached?: boolean;
 }
 
+/** Characters up to which an inline flex-item translation counts as a label. */
+const SHORT_LABEL = 20;
+const NBSP = String.fromCharCode(0xa0);
+
 function isBlockHost(t: RenderTarget): boolean {
   // A link in a flex nav is blockified, yet a line break would double the nav's height.
   if (!t.anonymous && isInlineFlexItem(t.host)) return false;
@@ -89,8 +93,16 @@ export function showTranslation(
 ) {
   const w = ensureWrapper(t, style);
   w.removeAttribute('data-lt-state');
+  // A short label (a badge, a nav item) in a tight flex row: keep it whole instead of letting
+  // the row squeeze it into a column of single characters.
+  const label =
+    !w.hasAttribute('data-lt-block') &&
+    !t.anonymous &&
+    isInlineFlexItem(t.host) &&
+    content.reduce((n, c) => n + (c.textContent ?? '').trim().length, 0) <= SHORT_LABEL;
+  w.toggleAttribute('data-lt-nowrap', label);
   w.replaceChildren(
-    ...(w.hasAttribute('data-lt-block') ? [] : [document.createTextNode(' ')]),
+    ...(w.hasAttribute('data-lt-block') ? [] : [document.createTextNode(label ? NBSP : ' ')]),
     ...content,
   );
   applyMode(t, mode);

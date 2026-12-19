@@ -1,4 +1,9 @@
-import { decodeInline, type EncodedParagraph, type PageContext } from '@lite/core';
+import {
+  decodeInline,
+  stripPlaceholders,
+  type EncodedParagraph,
+  type PageContext,
+} from '@lite/core';
 import { t } from '../i18n';
 import type { PageState, PageStatus } from '../messaging';
 import { NEEDS_DOWNLOAD } from '../platform/builtin';
@@ -293,6 +298,13 @@ export class PageTranslator {
       p.stream += m.text;
       showStreaming(p, this.opts.style, p.stream.replace(/<[^>]*>/g, ''));
     } else if (m.type === 'done') {
+      if (sameText(m.text, p.encoded.text)) {
+        // A name or code the Engine left as is ("API", "Trust Hub"): showing it again adds nothing.
+        restore(p);
+        p.state = 'skipped';
+        this.changed();
+        return;
+      }
       const decoded = decodeInline(m.text, p.encoded.slots, 'xml');
       showTranslation(p, this.opts.style, this.opts.displayMode, buildNodes(decoded.nodes));
       p.state = 'done';
@@ -313,6 +325,9 @@ export class PageTranslator {
     });
   }
 }
+
+const normalize = (encoded: string) => stripPlaceholders(encoded).replace(/\s+/g, ' ').trim();
+const sameText = (a: string, b: string) => normalize(a) === normalize(b);
 
 function pageContext(): PageContext {
   const meta = (sel: string) =>

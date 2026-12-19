@@ -6,6 +6,7 @@ lt-translation { display: inline; }
 lt-translation[data-lt-block] { display: block; margin-top: 0.3em; }
 lt-translation[data-lt-only] { display: contents; }
 lt-translation:not([data-lt-only]) [data-lt-media] { display: none !important; }
+lt-translation[data-lt-nowrap] { white-space: nowrap; }
 lt-translation[data-lt-style="muted"]:not([data-lt-only]) { opacity: 0.78; }
 lt-translation[data-lt-style="underline"]:not([data-lt-only]) { text-decoration: underline dashed; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.25em; }
 lt-translation[data-lt-style="highlight"]:not([data-lt-only]) { background: color-mix(in srgb, #facc15 22%, transparent); border-radius: 2px; }

@@ -197,7 +197,13 @@ export class Scanner {
     if (shouldSkipBlock(root)) return out;
     if (isHidden(root)) return out;
     const children = [...root.childNodes];
-    const split = isFlowContainer(root) && countItems(children) > 1;
+    const flow = isFlowContainer(root);
+    const items = flow ? textItems(children) : [];
+    // A flex row around one label (an icon plus text, say): the label hosts the translation, so it
+    // stays on the label's line instead of becoming a squeezed flex item of its own.
+    const only = items.length === 1 ? items[0] : undefined;
+    if (only?.nodeType === Node.ELEMENT_NODE) return this.scan(only as Element, out);
+    const split = items.length > 1;
     const hasBlock = children.some(
       (n) => n.nodeType === Node.ELEMENT_NODE && !this.isInlineDeep(n as Element),
     );
@@ -227,23 +233,23 @@ export class Scanner {
   }
 }
 
-/** Flex or grid items that carry text: each element child, and each run of text nodes. */
-function countItems(children: Node[]): number {
-  let count = 0;
+/** Flex or grid items that carry text: each element child, and the first text node of each run. */
+function textItems(children: Node[]): Node[] {
+  const items: Node[] = [];
   let text: Node[] = [];
   const endRun = () => {
-    if (hasText(text)) count++;
+    if (hasText(text)) items.push(text[0]!);
     text = [];
   };
   for (const n of children) {
     if (n.nodeType === Node.TEXT_NODE) text.push(n);
     else if (n.nodeType === Node.ELEMENT_NODE && !isOwn(n)) {
       endRun();
-      if (hasText([n])) count++;
+      if (hasText([n])) items.push(n);
     }
   }
   endRun();
-  return count;
+  return items;
 }
 
 /** Meaningful text: at least 2 characters and one letter, ignoring atoms. */

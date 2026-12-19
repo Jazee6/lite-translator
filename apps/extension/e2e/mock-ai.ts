@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 /**
  * Local OpenAI-compatible endpoint + fixture pages. Replies "[ZH] <input>" and keeps the numbered
  * tag protocol intact, so the whole pipeline (port stream, tag parser, placeholders) is exercised.
+ * Names in UNTRANSLATED come back unchanged, as a real Engine does with product names.
  */
 export interface MockAi {
   url: string;
@@ -26,12 +27,14 @@ const FIXTURE = `<!doctype html>
   </body>
 </html>`;
 
+const UNTRANSLATED = new Set(['API', 'Trust Hub']);
+
 function translate(prompt: string): string {
   if (!prompt.includes('<p i="')) return '[ZH] ' + prompt;
-  return prompt.replace(
-    /<p i="(\d+)">([\s\S]*?)<\/p>/g,
-    (_m, i: string, body: string) => `<p i="${i}">[ZH] ${body}</p>`,
-  );
+  return prompt.replace(/<p i="(\d+)">([\s\S]*?)<\/p>/g, (_m, i: string, body: string) => {
+    const keep = UNTRANSLATED.has(body.replace(/<[^>]*>/g, '').trim());
+    return `<p i="${i}">${keep ? '' : '[ZH] '}${body}</p>`;
+  });
 }
 
 function chunk(content: string, finish: string | null = null) {
