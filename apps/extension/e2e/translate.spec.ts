@@ -74,6 +74,23 @@ test('quick translation compares engines in the side panel', async ({
   await expect(panel.getByText('[ZH] Good morning')).toBeVisible();
 });
 
+test('quick translation keeps its own target language', async ({
+  context,
+  sw,
+  mock,
+  extensionId,
+}) => {
+  await seed(sw, mock);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await expect(panel.locator('#qt-target')).toHaveValue('zh-CN');
+  await panel.locator('#qt-target').selectOption('ja');
+  const general = () => sw.evaluate(async () => (await chrome.storage.sync.get('general')).general);
+  await expect.poll(general).toMatchObject({ targetLang: 'zh-CN', quickTargetLang: 'ja' });
+  await panel.reload();
+  await expect(panel.locator('#qt-target')).toHaveValue('ja');
+});
+
 test('options page validates and tests an AI provider through the service worker', async ({
   context,
   sw,

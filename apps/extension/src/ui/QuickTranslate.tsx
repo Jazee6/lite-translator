@@ -34,7 +34,7 @@ export function QuickTranslate() {
 
   useEffect(() => {
     void getGeneral().then((g) => {
-      setTarget(g.targetLang);
+      setTarget(g.quickTargetLang ?? g.targetLang);
       setSelected([g.defaultEngineId]);
     });
     const c = client.current;
@@ -95,7 +95,7 @@ export function QuickTranslate() {
             value={target ?? ''}
             onChange={(e) => {
               setTarget(e.target.value);
-              void patchGeneral({ targetLang: e.target.value });
+              void patchGeneral({ quickTargetLang: e.target.value });
             }}
           />
         </Field>

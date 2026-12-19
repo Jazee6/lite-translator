@@ -14,6 +14,8 @@ export const DEFAULT_ENGINE_ID = 'microsoft-free';
 
 export interface GeneralSettings {
   targetLang: string;
+  /** Target Language of Quick Translation; falls back to targetLang until the user picks one there. */
+  quickTargetLang?: string;
   defaultEngineId: string;
   displayMode: DisplayMode;
   translationStyle: TranslationStyle;
@@ -152,6 +154,7 @@ const BackupSchema = v.object({
     v.partial(
       v.object({
         targetLang: v.string(),
+        quickTargetLang: v.string(),
         defaultEngineId: v.string(),
         displayMode: v.picklist(['bilingual', 'translation-only']),
         translationStyle: v.picklist(['muted', 'underline', 'highlight', 'blur', 'plain']),
