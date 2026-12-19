@@ -1,6 +1,6 @@
 import type { InlineOutput } from '@lite/core';
 import type { DisplayMode, TranslationStyle } from '../settings';
-import { isVisualAtom, OWN_TAG } from './paragraphs';
+import { isInlineFlexItem, isVisualAtom, OWN_TAG } from './paragraphs';
 
 export interface RenderTarget {
   host: Element;
@@ -12,6 +12,8 @@ export interface RenderTarget {
 }
 
 function isBlockHost(t: RenderTarget): boolean {
+  // A link in a flex nav is blockified, yet a line break would double the nav's height.
+  if (!t.anonymous && isInlineFlexItem(t.host)) return false;
   const display = getComputedStyle(t.host).display;
   return !display.startsWith('inline') && display !== 'contents';
 }

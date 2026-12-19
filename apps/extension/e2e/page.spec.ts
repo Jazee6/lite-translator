@@ -210,6 +210,36 @@ test('logos and hidden labels are not shown twice', async ({ context, sw, mock }
   await expect(actions).not.toContainText('Log in');
 });
 
+test('flex and grid items are translated one by one', async ({ context, sw, mock }) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.innerHTML =
+      '<div id="row" style="display:flex;gap:8px"><a href="/feeds">View RSS feeds</a>' +
+      '<a href="/rss" style="display:inline-flex"><svg width="16" height="16"></svg>Subscribe to RSS</a></div>' +
+      '<div id="col" style="display:flex;flex-direction:column"><div><span>Company</span></div>' +
+      '<a href="/about">About</a><a href="/careers">Careers</a></div>' +
+      '<p id="p3" style="display:flex"><span>One sentence with <a href="/x">a link</a> inside.</span></p>';
+    document.querySelector('main')!.append(box);
+  });
+  for (const sel of ['#row a[href="/feeds"]', '#row a[href="/rss"]', '#col a[href="/about"]'])
+    await expect(page.locator(sel + ' > lt-translation')).toContainText('[ZH]');
+  await expect(page.locator('#col a[href="/careers"] > lt-translation')).toHaveText(
+    /\[ZH\] Careers/,
+  );
+  await expect(page.locator('#row > lt-translation, #col > lt-translation')).toHaveCount(0);
+  // A nav link stays on one line with its translation.
+  expect(
+    await page
+      .locator('#col a[href="/about"] > lt-translation')
+      .evaluate((el) => getComputedStyle(el).display),
+  ).toBe('inline');
+  await expect(page.locator('#p3 > lt-translation')).toContainText('[ZH] One sentence with');
+});
+
 test('AI failures show a per-paragraph error with a working retry', async ({
   context,
   sw,

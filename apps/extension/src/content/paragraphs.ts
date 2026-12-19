@@ -153,6 +153,17 @@ function isAtom(el: Element): boolean {
   return ATOM_TAGS.has(el.tagName.toUpperCase()) || isOptedOut(el) || isHidden(el);
 }
 
+/** Flex and grid lay out each child as its own box, so siblings there are not one sentence. */
+function isFlowContainer(el: Element): boolean {
+  return /(^|-)(flex|grid)$/.test(getComputedStyle(el).display);
+}
+
+/** An inline-level tag laid out as a flex or grid item: its translation reads best on the same line. */
+export function isInlineFlexItem(el: Element): boolean {
+  const parent = el.parentElement;
+  return !!parent && INLINE_TAGS.has(el.tagName.toUpperCase()) && isFlowContainer(parent);
+}
+
 export class Scanner {
   private readonly inlineCache = new WeakMap<Element, boolean>();
   /** Nodes already part of a Paragraph (anonymous runs are tracked here). */
@@ -186,10 +197,11 @@ export class Scanner {
     if (shouldSkipBlock(root)) return out;
     if (isHidden(root)) return out;
     const children = [...root.childNodes];
+    const split = isFlowContainer(root) && countItems(children) > 1;
     const hasBlock = children.some(
       (n) => n.nodeType === Node.ELEMENT_NODE && !this.isInlineDeep(n as Element),
     );
-    if (!hasBlock) {
+    if (!hasBlock && !split) {
       if (hasText(children))
         out.push({ host: root, nodes: children.filter((n) => !isOwn(n)), anonymous: false });
       return out;
@@ -203,9 +215,9 @@ export class Scanner {
     for (const n of children) {
       if (isOwn(n)) {
         flush();
-      } else if (n.nodeType === Node.ELEMENT_NODE && !this.isInlineDeep(n as Element)) {
+      } else if (n.nodeType === Node.ELEMENT_NODE && (split || !this.isInlineDeep(n as Element))) {
         flush();
-        this.scan(n as Element, out);
+        if (!isAtom(n as Element)) this.scan(n as Element, out);
       } else if (n.nodeType === Node.TEXT_NODE || n.nodeType === Node.ELEMENT_NODE) {
         run.push(n);
       }
@@ -213,6 +225,25 @@ export class Scanner {
     flush();
     return out;
   }
+}
+
+/** Flex or grid items that carry text: each element child, and each run of text nodes. */
+function countItems(children: Node[]): number {
+  let count = 0;
+  let text: Node[] = [];
+  const endRun = () => {
+    if (hasText(text)) count++;
+    text = [];
+  };
+  for (const n of children) {
+    if (n.nodeType === Node.TEXT_NODE) text.push(n);
+    else if (n.nodeType === Node.ELEMENT_NODE && !isOwn(n)) {
+      endRun();
+      if (hasText([n])) count++;
+    }
+  }
+  endRun();
+  return count;
 }
 
 /** Meaningful text: at least 2 characters and one letter, ignoring atoms. */
