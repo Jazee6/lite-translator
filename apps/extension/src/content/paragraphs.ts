@@ -135,6 +135,9 @@ function isVisuallyHidden(el: HTMLElement): boolean {
 /** Not shown on screen (a closed popover tooltip, sr-only text); its text is not page content. */
 function isHidden(el: Element): boolean {
   if (!(el instanceof HTMLElement) || el === document.body) return false;
+  // `display: contents` draws no box of its own, so checkVisibility() is false even though its
+  // children show; they are checked one by one instead.
+  if (getComputedStyle(el).display === 'contents') return false;
   return !el.checkVisibility() || isVisuallyHidden(el);
 }
 

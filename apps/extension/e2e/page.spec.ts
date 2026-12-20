@@ -186,6 +186,27 @@ test('screen-reader-only text is not translated', async ({ context, sw, mock }) 
   await expect(page.locator('#sr a')).toHaveCount(1);
 });
 
+test('paragraphs inside display: contents wrappers are translated', async ({
+  context,
+  sw,
+  mock,
+}) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const shell = document.createElement('div');
+    shell.style.display = 'contents';
+    shell.innerHTML =
+      '<p id="p3">This paragraph sits inside a <span style="display:contents">layout shell</span>.</p>';
+    document.querySelector('main')!.append(shell);
+  });
+  await expect(page.locator('#p3 lt-translation')).toContainText(
+    '[ZH] This paragraph sits inside a layout shell',
+  );
+});
+
 test('logos and hidden labels are not shown twice', async ({ context, sw, mock }) => {
   await seed(sw, mock, { alwaysSite: true });
   const page = await context.newPage();
