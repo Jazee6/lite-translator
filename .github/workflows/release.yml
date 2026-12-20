@@ -11,6 +11,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # Each store is submitted to only once its credentials are set as repository secrets.
+      HAS_CHROME: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY != '' }}
+      HAS_EDGE: ${{ secrets.EDGE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -34,9 +38,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" .output/*-chrome.zip --generate-notes
 
-      - name: Submit to Chrome Web Store and Edge Add-ons
+      - name: Submit to Chrome Web Store
+        if: env.HAS_CHROME == 'true'
         working-directory: apps/extension
-        run: bunx wxt submit --chrome-zip .output/*-chrome.zip --edge-zip .output/*-chrome.zip
+        run: bunx wxt submit --chrome-zip .output/*-chrome.zip
         env:
           # Chrome Web Store API v2 (service account); v1 refresh tokens stopped working on 2026-10-15.
           CHROME_API_VERSION: v2
@@ -44,6 +49,13 @@ jobs:
           CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
           CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
           CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+
+      # Edge takes the Chrome zip as is; submitting it for review publishes it once certified.
+      - name: Submit to Edge Add-ons
+        if: env.HAS_EDGE == 'true'
+        working-directory: apps/extension
+        run: bunx wxt submit --edge-zip .output/*-chrome.zip
+        env:
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
