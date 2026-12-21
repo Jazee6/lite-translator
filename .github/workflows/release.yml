@@ -7,13 +7,14 @@ on:
 
 permissions:
   contents: write
+  id-token: write # Workload Identity Federation for the Chrome Web Store
 
 jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      # Each store is submitted to only once its credentials are set as repository secrets.
-      HAS_CHROME: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY != '' }}
+      # Each store is submitted to only once its credentials are configured on the repository.
+      HAS_CHROME: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.CHROME_EXTENSION_ID != '' }}
       HAS_EDGE: ${{ secrets.EDGE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
@@ -38,6 +39,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" .output/*-chrome.zip --generate-notes
 
+      # No service account key: GitHub's OIDC token is exchanged for a short-lived token of the
+      # service account that the Chrome Web Store dashboard lists as a publisher.
+      - name: Authenticate to Google Cloud
+        id: gcp
+        if: env.HAS_CHROME == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
       - name: Submit to Chrome Web Store
         if: env.HAS_CHROME == 'true'
         working-directory: apps/extension
@@ -47,8 +61,7 @@ jobs:
           CHROME_API_VERSION: v2
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
           CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
-          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
-          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+          CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: ${{ steps.gcp.outputs.access_token }}
 
       # Edge takes the Chrome zip as is; submitting it for review publishes it once certified.
       - name: Submit to Edge Add-ons
