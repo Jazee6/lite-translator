@@ -1,15 +1,8 @@
-import type { PlaceholderEncoding } from '../paragraph/inline.ts';
-
 export type EngineKind = 'builtin' | 'free-mt' | 'official-mt' | 'ai';
 
 export interface EngineCapabilities {
-  /** Engine accepts HTML input, so placeholder tags survive as unknown tags. */
-  html: boolean;
   maxBatchItems: number;
   maxBatchChars: number;
-  /** Whether the engine applies the user's Term List (v0.1: AI engines only). */
-  termList: boolean;
-  placeholderEncoding: PlaceholderEncoding;
 }
 
 export interface PageContext {

@@ -33,12 +33,6 @@ describe('encodeInline', () => {
       [3, 'atom', 'C'],
     ]);
   });
-
-  it('encodes bracket placeholders', () => {
-    expect(encodeInline(para, 'bracket').text).toBe(
-      'Read ⟦1⟧the ⟦2⟧docs⟦/2⟧⟦/1⟧ and run ⟦=3⟧ if 1 &lt; 2 &amp; 3 &gt; 2.',
-    );
-  });
 });
 
 describe('decodeInline', () => {
@@ -70,12 +64,6 @@ describe('decodeInline', () => {
   it('falls back on unknown or duplicated placeholders', () => {
     expect(decodeInline('<a1><b2>x</b2></a1><c3/><c3/>', slots).ok).toBe(false);
     expect(decodeInline('<a1><b2>x</b2></a1><c3/><d9/>', slots).ok).toBe(false);
-  });
-
-  it('round-trips bracket encoding', () => {
-    const enc = encodeInline(para, 'bracket');
-    const r = decodeInline('⟦=3⟧ ⟦1⟧⟦2⟧文档⟦/2⟧⟦/1⟧', enc.slots, 'bracket');
-    expect(r.ok).toBe(true);
   });
 
   it('handles paragraphs without placeholders', () => {

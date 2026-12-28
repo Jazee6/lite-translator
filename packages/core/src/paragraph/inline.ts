@@ -2,8 +2,6 @@
  * Inline Formatting encoding: a Paragraph's inline structure is flattened into text with numbered
  * placeholders before it is sent to an Engine, then rebuilt from the translation.
  */
-export type PlaceholderEncoding = 'xml' | 'bracket';
-
 export type InlineInput<H> =
   | { type: 'text'; text: string }
   | { type: 'wrap'; name: string; handle: H; children: InlineInput<H>[] }
@@ -57,20 +55,7 @@ function tagLetter(name: string): string {
   return /[a-z]/.test(c) ? c : 'x';
 }
 
-function open(enc: PlaceholderEncoding, slot: Slot<unknown>): string {
-  return enc === 'xml' ? `<${tagLetter(slot.name)}${slot.index}>` : `⟦${slot.index}⟧`;
-}
-function close(enc: PlaceholderEncoding, slot: Slot<unknown>): string {
-  return enc === 'xml' ? `</${tagLetter(slot.name)}${slot.index}>` : `⟦/${slot.index}⟧`;
-}
-function atom(enc: PlaceholderEncoding, slot: Slot<unknown>): string {
-  return enc === 'xml' ? `<${tagLetter(slot.name)}${slot.index}/>` : `⟦=${slot.index}⟧`;
-}
-
-export function encodeInline<H>(
-  nodes: InlineInput<H>[],
-  encoding: PlaceholderEncoding = 'xml',
-): EncodedParagraph<H> {
+export function encodeInline<H>(nodes: InlineInput<H>[]): EncodedParagraph<H> {
   const slots: Slot<H>[] = [];
   const walk = (list: InlineInput<H>[]): string =>
     list
@@ -83,8 +68,9 @@ export function encodeInline<H>(
           handle: n.handle,
         };
         slots.push(slot);
-        if (n.type === 'atom') return atom(encoding, slot);
-        return open(encoding, slot) + walk(n.children) + close(encoding, slot);
+        const tag = `${tagLetter(slot.name)}${slot.index}`;
+        if (n.type === 'atom') return `<${tag}/>`;
+        return `<${tag}>${walk(n.children)}</${tag}>`;
       })
       .join('');
   return { text: walk(nodes), slots };
@@ -92,22 +78,15 @@ export function encodeInline<H>(
 
 type Token = { type: 'text'; text: string } | { type: 'open' | 'close' | 'atom'; index: number };
 
-const XML_TAG = /<\s*(\/)?\s*[a-z]\s*(\d+)\s*(\/)?\s*>/gi;
-const BRACKET_TAG = /⟦\s*([/=])?\s*(\d+)\s*⟧/g;
+const TAG = /<\s*(\/)?\s*[a-z]\s*(\d+)\s*(\/)?\s*>/gi;
 
-function tokenize(text: string, encoding: PlaceholderEncoding): Token[] {
-  const re = encoding === 'xml' ? XML_TAG : BRACKET_TAG;
+function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
   let last = 0;
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(TAG)) {
     const at = m.index ?? 0;
     if (at > last) tokens.push({ type: 'text', text: text.slice(last, at) });
-    const index = Number(m[2]);
-    if (encoding === 'xml') {
-      tokens.push({ type: m[1] ? 'close' : m[3] ? 'atom' : 'open', index });
-    } else {
-      tokens.push({ type: m[1] === '/' ? 'close' : m[1] === '=' ? 'atom' : 'open', index });
-    }
+    tokens.push({ type: m[1] ? 'close' : m[3] ? 'atom' : 'open', index: Number(m[2]) });
     last = at + m[0].length;
   }
   if (last < text.length) tokens.push({ type: 'text', text: text.slice(last) });
@@ -122,13 +101,9 @@ function pushText<H>(list: InlineOutput<H>[], raw: string) {
   else list.push({ type: 'text', text });
 }
 
-export function decodeInline<H>(
-  translated: string,
-  slots: Slot<H>[],
-  encoding: PlaceholderEncoding = 'xml',
-): DecodeResult<H> {
+export function decodeInline<H>(translated: string, slots: Slot<H>[]): DecodeResult<H> {
   const byIndex = new Map(slots.map((s) => [s.index, s]));
-  const tokens = tokenize(translated, encoding);
+  const tokens = tokenize(translated);
 
   const strict = (): InlineOutput<H>[] | null => {
     const root: InlineOutput<H>[] = [];
@@ -196,6 +171,6 @@ export function toPlainText<H>(
 }
 
 /** Strip all placeholders from encoded text and unescape it. */
-export function stripPlaceholders(text: string, encoding: PlaceholderEncoding = 'xml'): string {
-  return unescapeText(text.replace(encoding === 'xml' ? XML_TAG : BRACKET_TAG, ''));
+export function stripPlaceholders(text: string): string {
+  return unescapeText(text.replace(TAG, ''));
 }

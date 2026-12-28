@@ -85,11 +85,8 @@ export function createAiEngine(provider: ProviderConfig, modelId: string): Engin
     id: aiEngineId(provider.id, modelId),
     kind: 'ai',
     capabilities: {
-      html: false,
       maxBatchItems: 20,
       maxBatchChars: 4_000,
-      termList: true,
-      placeholderEncoding: 'xml',
     },
     translate: (req: TranslateRequest) => translateWithModel(req, run),
   };

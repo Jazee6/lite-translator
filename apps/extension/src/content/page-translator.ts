@@ -305,7 +305,7 @@ export class PageTranslator {
         this.changed();
         return;
       }
-      const decoded = decodeInline(m.text, p.encoded.slots, 'xml');
+      const decoded = decodeInline(m.text, p.encoded.slots);
       showTranslation(p, this.opts.style, this.opts.displayMode, buildNodes(decoded.nodes));
       p.state = 'done';
       this.changed();

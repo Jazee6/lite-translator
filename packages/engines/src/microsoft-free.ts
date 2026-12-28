@@ -23,11 +23,8 @@ export function createMicrosoftFreeEngine(): Engine {
     id: 'microsoft-free',
     kind: 'free-mt',
     capabilities: {
-      html: false,
       maxBatchItems: 100,
       maxBatchChars: 20_000,
-      termList: false,
-      placeholderEncoding: 'xml',
     },
     async *translate(req: TranslateRequest): AsyncIterable<TranslateEvent> {
       const url = `${ENDPOINT}?from=${encodeURIComponent(microsoftLang(req.sourceLang))}&to=${encodeURIComponent(microsoftLang(req.targetLang))}&isEnterpriseClient=false`;

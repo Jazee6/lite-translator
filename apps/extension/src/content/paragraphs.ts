@@ -306,7 +306,7 @@ export function toInline(nodes: Node[]): InlineInput<Node>[] {
 }
 
 export function encodeParagraph(nodes: Node[]): EncodedParagraph<Node> {
-  return encodeInline(toInline(nodes), 'xml');
+  return encodeInline(toInline(nodes));
 }
 
 export function plainText(nodes: Node[]): string {

@@ -19,11 +19,8 @@ export function createGoogleFreeEngine(opts: GoogleFreeOptions = {}): Engine {
     id: 'google-free',
     kind: 'free-mt',
     capabilities: {
-      html: false,
       maxBatchItems: 20,
       maxBatchChars: 5_000,
-      termList: false,
-      placeholderEncoding: 'xml',
     },
     async *translate(req: TranslateRequest): AsyncIterable<TranslateEvent> {
       const one = async (item: { id: string; text: string }): Promise<TranslateEvent> => {

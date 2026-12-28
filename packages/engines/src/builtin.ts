@@ -19,11 +19,8 @@ export function createBuiltinEngine(factory: BuiltinTranslatorFactory): Engine {
     id: 'builtin',
     kind: 'builtin',
     capabilities: {
-      html: false,
       maxBatchItems: 10,
       maxBatchChars: 4_000,
-      termList: false,
-      placeholderEncoding: 'xml',
     },
     async *translate(req: TranslateRequest): AsyncIterable<TranslateEvent> {
       const source = builtinLang(req.sourceLang);

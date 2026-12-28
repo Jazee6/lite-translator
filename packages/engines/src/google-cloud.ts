@@ -12,11 +12,8 @@ export function createGoogleCloudEngine(opts: GoogleCloudOptions): Engine {
     id: 'google-cloud',
     kind: 'official-mt',
     capabilities: {
-      html: true,
       maxBatchItems: 100,
       maxBatchChars: 20_000,
-      termList: false,
-      placeholderEncoding: 'xml',
     },
     async *translate(req: TranslateRequest): AsyncIterable<TranslateEvent> {
       const body: Record<string, unknown> = {

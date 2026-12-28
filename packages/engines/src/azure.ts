@@ -15,11 +15,8 @@ export function createAzureEngine(opts: AzureOptions): Engine {
     id: 'azure',
     kind: 'official-mt',
     capabilities: {
-      html: true,
       maxBatchItems: 100,
       maxBatchChars: 20_000,
-      termList: false,
-      placeholderEncoding: 'xml',
     },
     async *translate(req: TranslateRequest): AsyncIterable<TranslateEvent> {
       const params = new URLSearchParams({
