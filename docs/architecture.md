@@ -1,6 +1,6 @@
 # Lite Translator（氢翻译）架构文档
 
-> 状态：v0.1 设计基线 · 最后更新 2026-12-18
+> 状态：v0.1 设计基线 · 最后更新 2026-12-28
 > 术语以仓库根目录 [GLOSSARY.md](../GLOSSARY.md) 为准；关键取舍见 [docs/adr/](./adr/)。
 
 ## 1. 产品定位
@@ -72,7 +72,7 @@ flowchart LR
   POP -- "消息" --> SW
   SP -- "Port: 翻译流" --> SW
   OPT -- "消息" --> SW
-  SW -- "Port" --> OFF
+  SW -- "消息" --> OFF
   SW --> MT
   SW --> AI
   OFF -. "Translator API" .-> OFF
@@ -182,11 +182,11 @@ sequenceDiagram
 不做站点规则，所有页面使用同一套启发式规则：
 
 1. **遍历范围**：从 `document.body` 开始用 TreeWalker 遍历。跳过 `script/style/noscript/code/pre/kbd/samp/textarea/input/select/svg/math`、`[contenteditable]`、`[translate="no"]`、`.notranslate`，以及扩展自身插入的节点。
-2. **段落判定**：一个元素满足以下条件即视为段落：它直接包含非空文本，而且它的子元素都是行内元素（a、b、strong、em、i、span、code、sup、sub、small、mark、abbr 等）。块级元素嵌套块级元素时继续向下递归。混合内容（块级子元素之间夹着裸文本）会把裸文本归并为匿名段落。
-3. **过滤**：跳过纯数字、纯符号、URL，以及长度低于阈值（默认 2 个字符）的文本。隐藏元素（`display:none` 或 `visibility:hidden`）延后到可见时再处理。
-4. **语言判定**：页面级先读 `<html lang>`，再用 `chrome.i18n.detectLanguage` 抽样检测；段落级对文本足够长的段落单独检测。已是目标语言的段落直接跳过。
+2. **段落判定**：一个元素满足以下条件即视为段落：它直接包含非空文本，而且它的子元素都是行内元素（a、b、strong、em、i、span、code、sup、sub、small、mark、abbr 等）。块级元素嵌套块级元素时继续向下递归。混合内容（块级子元素之间夹着裸文本）会把裸文本归并为匿名段落。连续两个 `<br>` 也是段落边界，两侧的文本各成一个匿名段落。
+3. **过滤**：跳过纯数字、纯符号、URL，以及长度低于阈值（默认 2 个字符）的文本。未渲染的元素（`display:none`、收起的 `<details>`）先交给 IntersectionObserver 监听，显示出来后再扫描；仅供屏幕阅读器的文本不翻译。
+4. **语言判定**：页面级先读 `<html lang>`，再用 `chrome.i18n.detectLanguage` 抽样检测；段落级对文本足够长（≥ 20 字符）的段落单独检测。已是目标语言的段落直接跳过。请求携带的源语言以段落级结果为准，测不出时才用页面级；页面语言与目标语言相同时不携带，否则机翻会把「中文 → 中文」的外语段落原样返回。同一批段落的源语言相同。
 5. **视口懒翻译**：用 IntersectionObserver 监听段落，在视口上下各预取约 1 屏的距离。只有可见段落才入队。
-6. **动态内容**：用 MutationObserver 监听新增节点（SPA 路由切换、无限滚动），去抖后对新增子树重新执行步骤 1–5。同时忽略扩展自身写入引起的变更。
+6. **动态内容**：用 MutationObserver 监听新增节点与文字变化（SPA 路由切换、无限滚动、晚到的数据）。新增内容攒 300 ms 后重新执行步骤 1–5，位于代码块、`[translate="no"]` 等被跳过元素内部的除外。已识别的段落被页面改动时，等它 1 秒内不再变化再重新翻译；同一段落最多自动重译 5 次，之后只显示原文，避免计时器类文字无限计费。扩展自身的写入用 `takeRecords()` 排除。
 7. **优先级**：离视口中心越近的段落越先发送。
 
 ### 5.2 行内格式编码
@@ -204,15 +204,15 @@ sequenceDiagram
 - **校验与降级**：如果译文中的占位集合与原文不一致（丢失、多出、嵌套被打乱），该段落降级为纯文本渲染（去掉所有占位，自闭合占位就地放回原节点）。降级只影响这一个段落。
 - **按引擎处理**：
   - 支持 HTML 的引擎（Azure、Google Cloud）以 HTML 模式发送，占位标签按未知标签原样保留。
-  - 不支持 HTML 的引擎（Microsoft 免费、Google 免费）以纯文本发送同一编码。实测时需要统计占位保留率，必要时为某个引擎换用更不容易被改写的编码（如 `⟦1⟧…⟦/1⟧`）。编码方式放在引擎的 `capabilities` 中声明，这样不影响其他部分。
+  - 不支持 HTML 的引擎（Microsoft 免费、Google 免费）以纯文本发送同一编码。
   - AI 引擎：占位标签嵌套在协议的 `<p>` 标签内（§6.3），提示词要求模型原样保留。
 
 ### 5.3 渲染
 
 - **双语对照**：把 `<lt-translation>` 自定义元素**插入到段落宿主元素内部的末尾**（宿主为块级时译文另起一行）；由相邻行内节点组成的匿名段落没有宿主，译文插在这组节点之后。放在宿主内部可以继承宿主的字体、对齐与列表缩进，也避免破坏 `ul > li`、`table` 等对子元素有约束的结构。元素直接放在页面 DOM 中而**不放进 Shadow DOM**，以便继承页面的字体与排版。译文样式通过一份注入的全局样式表实现，选择器统一加 `lt-` 前缀，并用 `data-lt-style` 属性切换预设。
-- **仅译文**：把原文节点从 DOM 中摘下（保存在段落对象里），只留下译文，随时可放回。切换显示模式时不重新翻译。
+- **仅译文**：原文节点留在原位，只清空文字节点、用样式隐藏元素（[ADR-0005](./adr/0005-keep-originals-in-place-in-translation-only.md)），随时可恢复。切换显示模式时不重新翻译。
 - **状态反馈**：段落翻译中显示轻量的加载标记；失败时显示错误标记与重试按钮（官方机翻与 AI 引擎失败时不会自动回退）。
-- **还原页面**：删除所有 `lt-*` 节点，恢复被替换的子节点，并断开所有 Observer。
+- **还原页面**：删除所有 `lt-*` 节点，恢复被隐藏的原文，并断开所有 Observer。
 
 ### 5.4 自动翻译规则
 
@@ -232,11 +232,9 @@ sequenceDiagram
 ```ts
 // packages/core/types/engine.ts（示意）
 interface EngineCapabilities {
-  html: boolean; // 是否支持 HTML 模式
   maxBatchItems: number; // 单次请求最多段落数
   maxBatchChars: number; // 单次请求最多字符数
-  termList: boolean; // 是否应用术语表（v0.1 仅 AI 引擎为 true）
-  placeholderEncoding: 'xml' | 'bracket';
+  maxItemChars?: number; // 更长的段落切开翻译再拼回，默认等于 maxBatchChars
 }
 
 interface TranslateRequest {
@@ -270,19 +268,19 @@ interface Engine {
 
 ### 6.2 v0.1 引擎清单
 
-| ID                | 类型     | 说明                                                                                                                                                                |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `builtin`         | 内置引擎 | Chrome Translator API，运行在 Offscreen（§6.5）                                                                                                                     |
-| `microsoft-free`  | 免费机翻 | **默认引擎**。`POST edge.microsoft.com/translate/translatetext?from=&to=&isEnterpriseClient=false`，请求体是字符串数组，单次上限 1000 条 / 50,000 字符；不支持 HTML |
-| `google-free`     | 免费机翻 | `translate_a/single` 端点。`client=gtx` 自 2026-09 起在部分地区返回 429，优先使用 `client=at` 或 `dict-chrome-ex`，客户端参数做成可配置；仅支持纯文本               |
-| `azure`           | 官方机翻 | Azure Translator v3，需 Key + Region，支持 HTML                                                                                                                     |
-| `google-cloud`    | 官方机翻 | Google Cloud Translation，需 API Key，支持 HTML                                                                                                                     |
-| `ai:<providerId>` | AI 引擎  | 用户配置的服务商 + 模型，详见 §6.4                                                                                                                                  |
+| ID                | 类型     | 说明                                                                                                                                                                       |
+| ----------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `builtin`         | 内置引擎 | Chrome Translator API，运行在 Offscreen（§6.5）                                                                                                                            |
+| `microsoft-free`  | 免费机翻 | **默认引擎**。`POST edge.microsoft.com/translate/translatetext?from=&to=&isEnterpriseClient=false`，请求体是字符串数组，单次上限 1000 条 / 50,000 字符；不支持 HTML        |
+| `google-free`     | 免费机翻 | `translate_a/single` 端点。`client=gtx` 自 2026-09 起在部分地区返回 429，默认使用 `client=at`，可在设置页修改；原文放在 POST 请求体中，避免超出 URL 长度限制；仅支持纯文本 |
+| `azure`           | 官方机翻 | Azure Translator v3，需 Key + Region，支持 HTML                                                                                                                            |
+| `google-cloud`    | 官方机翻 | Google Cloud Translation，需 API Key，支持 HTML                                                                                                                            |
+| `ai:<providerId>` | AI 引擎  | 用户配置的服务商 + 模型，详见 §6.4                                                                                                                                         |
 
 免费机翻端点都是非官方接口，**随时可能失效**。每个免费机翻实现都要做到：
 
 - 自带一个健康状态：最近一次失败的时间与原因，并在设置页展示。
-- 区分「可回退错误」（429、5xx、网络错误、响应格式异常）和「不可回退错误」（参数错误）。
+- 除用户取消外，任何失败都可回退：免费端点没有密钥，401/403 意味着被封锁，400 可能只是该引擎不支持这种语言。
 
 ### 6.3 AI 批量流式协议（编号标签）
 
@@ -305,6 +303,7 @@ interface Engine {
 - 基于状态机的增量解析器，输入为 `textStream` 的文本片段。每当一个 `</p>` 闭合，就产出该段的 `done`。
 - 容忍以下情况：段落之间的空白、Markdown 代码围栏包裹、模型在开头或结尾附加的说明文字（丢弃）、段落乱序。
 - 流结束时，如果有缺失或无法解析的段落，把这些段落单独重新发起请求（只重试一次）；仍然失败则标记为错误。
+- 模型因输出上限或内容过滤提前结束时，最后一个未闭合的段落视为缺失，不会把半截译文写进页面或缓存。
 - 同一个 `i` 重复出现时，以第一次为准。
 
 **为什么不用 JSON 结构化输出**：OpenAI 兼容服务商对 JSON Schema 和结构化输出的支持参差不齐；标签格式对任何模型都适用，增量解析也简单；缺失的段落可以单独重试。详见 [ADR-0003](./adr/0003-streaming-tag-protocol-and-free-only-fallback.md)。
@@ -315,7 +314,7 @@ interface Engine {
   - **OpenAI 兼容**：`@ai-sdk/openai-compatible` 的 `createOpenAICompatible({ name, baseURL, apiKey })`
   - **Anthropic**：`@ai-sdk/anthropic` 的 `createAnthropic`。必须加请求头 `anthropic-dangerous-direct-browser-access: true`，因为扩展请求带有 `Origin: chrome-extension://…`，没有这个头会被拒绝。
   - **Gemini**：`@ai-sdk/google`
-- 调用使用 Vercel AI SDK v7 的 `streamText`（v7 把 `system` 改名为 `instructions`）。SDK 只在 Service Worker 中加载，不进入内容脚本的包。
+- 调用使用 Vercel AI SDK v7 的 `streamText`（v7 把 `system` 改名为 `instructions`）。SDK 只在 Service Worker 中加载，不进入内容脚本的包。不传 `temperature`，因为部分推理模型会拒绝自定义值。
 - 一个 **AI 引擎** = 服务商 + 模型。在引擎选择器中显示为「服务商 / 模型」。
 - **自托管服务**（如 Ollama）可能需要把扩展的 origin 加入其允许列表（`OLLAMA_ORIGINS`）。设置页的连通性测试失败时要给出这个提示。
 - **权限**：`host_permissions` 已声明 `<all_urls>`（§11），用户自定义的 baseURL 无需额外申请权限。
@@ -332,7 +331,7 @@ interface Engine {
 
 **设计**：
 
-- **执行**：SW 按需创建唯一的 Offscreen 文档（`chrome.offscreen.createDocument`），并通过 Port 代理翻译请求。Offscreen 内按语言对缓存 `Translator` 实例，每段单独调用，单段按 `inputQuota` 和 `measureInputUsage()` 切分。
+- **执行**：SW 按需创建唯一的 Offscreen 文档（`chrome.offscreen.createDocument`），并通过消息代理翻译请求。Offscreen 内按语言对缓存 `Translator` 实例，每段单独调用，超过 4,000 字符的段落由调度器切开。
 - **语言包下载**：在 Popup、Side Panel 或 Options 中，由用户点击触发 `create()`，并显示下载进度（`monitor` 的 `downloadprogress` 事件）。下载完成后，Offscreen 即可直接使用该语言对。
 - **不可用时**：如果内置引擎被选为当前引擎，但当前语言对需要下载，网页翻译不会静默失败，而是在 Popup 中提示「需下载语言包」。
 - **Offscreen 的 reason**：`chrome.offscreen.Reason` 中没有 AI 相关的 reason。spike 已验证，用 `WORKERS` 或 `DOM_SCRAPING` 都能创建 Offscreen，文档内也能访问 `Translator`。选用 `WORKERS`，justification 写明「承载 Service Worker 中不可用的端侧翻译 API」。能否通过商店审核仍待确认。
@@ -341,9 +340,11 @@ interface Engine {
 ### 6.6 调度、缓存与回退（Service Worker）
 
 - **队列**：每个引擎一个信号量，并发数按引擎类型：免费机翻 2、官方机翻 3、AI 3、内置 1。同一标签页内，靠近视口中心的段落优先发送。
-- **去重**：v0.1 未做「进行中请求合并」，重复段落在第一次完成后命中缓存。内容脚本侧同一段落只会发送一次。
-- **缓存键**：`hash(engineId + model + sourceLang + targetLang + promptVersion + termListVersion + 编码后原文)`。只有 AI 引擎的键包含 `model`、术语表版本和提示词版本。
-- **回退**（[ADR-0003](./adr/0003-streaming-tag-protocol-and-free-only-fallback.md)）：只有免费机翻遇到可回退错误时，才按回退顺序改用下一个免费机翻，并在 Popup 中显示「已回退到 X」。官方机翻与 AI 引擎失败时，把段落级错误回推给内容脚本，由用户手动重试。
+- **去重**：同一批消息里内容相同的段落只请求一次，结果分发给每一段。不同批次之间不合并进行中的请求，后到的在前者完成后命中缓存。
+- **长段落**：超过引擎 `maxItemChars` 的段落优先在占位标签之外的句末切开，分别翻译后按顺序拼回；流式片段也按阅读顺序送出。
+- **超时**：机翻请求 15 秒，AI 流 60 秒没有任何输出，都按网络错误处理，避免挂起的请求一直占用并发名额。
+- **缓存键**：`hash(engineId + sourceLang + targetLang + promptVersion + 命中的术语 + 自定义提示词 + 编码后原文)`，AI 引擎的 `engineId` 已包含模型。术语只计入原文中出现的词条，改动一条术语不会让其他段落的缓存失效。
+- **回退**（[ADR-0003](./adr/0003-streaming-tag-protocol-and-free-only-fallback.md)）：只有免费机翻失败时（用户取消除外），才按回退顺序改用下一个免费机翻，并在 Popup 中显示「已回退到 X」。官方机翻与 AI 引擎失败时，把段落级错误回推给内容脚本，由用户手动重试。
 - **取消**：标签页导航或关闭、用户还原页面时，通过 AbortSignal 取消该标签页的全部请求。
 
 ## 7. 划词翻译与快捷翻译
@@ -354,19 +355,19 @@ interface Engine {
 - 点击后打开浮层，流式显示译文（走 Port）。浮层内可切换引擎、复制、打开侧边栏。
 - 按钮和浮层都用 WXT 的 `createShadowRootUi`（`cssInjectionMode: 'ui'`）挂载，用 React + shadcn 渲染，样式与页面隔离。
 - 触发方式可在设置中改为「选中即翻译」或「按住修饰键选中」。
-- 结果写入翻译历史。
+- 结果写入翻译历史，命中缓存时也写入。
 
 **快捷翻译（Side Panel）**：
 
 - 大输入框加目标语言选择；这个目标语言单独保存（`general.quickTargetLang`，未选过时沿用通用目标语言），不影响网页翻译。可勾选多个引擎并排对比，每个引擎各开一条流。
-- 结果写入翻译历史：每个引擎的结果各记一条。
+- 结果写入翻译历史：每个引擎的结果各记一条；原文、引擎与目标语言都相同的旧记录会被替换并移到最前。
 - 下方的历史列表支持搜索、删除、清空。
 
 ## 8. 通信
 
 - **请求/响应**：用 `@webext-core/messaging` 的 `defineExtensionMessaging<ProtocolMap>()` 定义类型安全的协议，用于读取设置、查询规则、页面状态、Popup 指令等。
 - **扩展页面专用消息**：`testProvider`（设置页测试未保存的服务商）。SW 用 `sender.url` 是否以扩展自身 URL 开头来判断来源，内容脚本发来的会被拒绝（内容脚本的 `sender.id` 同样是本扩展 id，`sender.tab` 也区分不了「在标签页中打开的扩展页面」）。
-- **流**：用 `chrome.runtime.connect` 建立命名 Port（`translate`），消息体用 Valibot 校验。约定：
+- **流**：用 `chrome.runtime.connect` 建立命名 Port（`translate`），消息体用 Valibot 校验；没有通过校验的批次也会收到逐段错误，不会让内容脚本一直等待。约定：
   - 内容脚本到 SW：`{ type: 'batch', batchId, items, engineId, targetLang, pageContext }` 和 `{ type: 'cancel', batchId }`
   - SW 到内容脚本：`TranslateEvent & { batchId }` 和 `{ type: 'batch-end', batchId }`
 - **SW 到 Offscreen**：`runtime.sendMessage({ lt: 'offscreen-translate', … })` 单次请求（内置引擎本身不流式）。Offscreen 空闲 5 分钟后关闭。
@@ -374,15 +375,15 @@ interface Engine {
 
 ## 9. 存储
 
-| 数据                                                                         | 位置               | 说明                                                                                     |
-| ---------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------- |
-| 通用设置（目标语言、默认引擎、显示模式、译文样式、划词触发方式、回退顺序等） | `storage.sync`     | 用 WXT `storage.defineItem` 定义，带 `version` 与 `migrations`                           |
-| 服务商配置（含密钥）、官方机翻密钥                                           | `storage.sync`     | 每个服务商存成单独一项，避免超过单项 8KB 上限（[ADR-0002](./adr/0002-sync-api-keys.md)） |
-| 自动翻译规则                                                                 | `storage.sync`     | 站点列表与语言列表                                                                       |
-| 术语表、自定义提示词                                                         | `storage.local`    | 可能很大；提供 JSON 导入导出                                                             |
-| 免费机翻健康状态                                                             | `storage.session`  | 浏览器会话级                                                                             |
-| 译文缓存                                                                     | IndexedDB（Dexie） | 按条数淘汰（上限 30,000 段，按最近访问时间 LRU，每 200 次写入检查一次），可在设置中清空  |
-| 翻译历史                                                                     | IndexedDB（Dexie） | 默认保留最近 500 条，可一键清空                                                          |
+| 数据                                                                         | 位置               | 说明                                                                                                              |
+| ---------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| 通用设置（目标语言、默认引擎、显示模式、译文样式、划词触发方式、回退顺序等） | `storage.sync`     | 用 WXT `storage.defineItem` 定义，带 `version` 与 `migrations`                                                    |
+| 服务商配置（含密钥）、官方机翻密钥                                           | `storage.sync`     | 每个服务商存成单独一项，避免超过单项 8KB 上限（[ADR-0002](./adr/0002-sync-api-keys.md)）                          |
+| 自动翻译规则                                                                 | `storage.sync`     | 站点列表与语言列表                                                                                                |
+| 术语表、自定义提示词                                                         | `storage.local`    | 可能很大；提供 JSON 导入导出                                                                                      |
+| 免费机翻健康状态                                                             | `storage.session`  | 浏览器会话级                                                                                                      |
+| 译文缓存                                                                     | IndexedDB（Dexie） | 按条数淘汰（上限 30,000 段，按最近访问时间 LRU，访问时间一天内不重复更新，每 200 次写入检查一次），可在设置中清空 |
+| 翻译历史                                                                     | IndexedDB（Dexie） | 默认保留最近 500 条，可一键清空                                                                                   |
 
 - `storage.sync` 的配额是总计 100KB、单项 8KB、最多 512 项，另有写入频率限制。写入时先做体积预检；超过配额时在设置页报错，不会静默截断。
 - 申请 `unlimitedStorage` 权限，以容纳 IndexedDB 中的缓存。
@@ -424,18 +425,18 @@ interface Engine {
 
 ## 13. 工程化
 
-| 项             | 选型                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 运行时与包管理 | bun（workspaces + catalog）                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| 扩展框架       | WXT（`@wxt-dev/module-react`），v1 只构建 Chromium MV3                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| 语言与类型检查 | TypeScript 7；类型检查用 `bun check`（各包的 `typecheck` script）。`core`、`engines` 拆成 `tsconfig.src.json`（`types: []`）和 `tsconfig.test.json`（`types: ["bun"]`），用 `bun check -b` 一起检查，Bun 的全局类型不会混进源码                                                                                                                                                                                                                                                                        |
-| Lint           | `bun lint --type-aware`（沿用 `.oxlintrc.json`；package.json 的 `lint` script 必须调用 `bun lint`，否则 `bun lint` 会改为执行该 script）                                                                                                                                                                                                                                                                                                                                                               |
-| 格式化         | `bun fmt`（package.json 中**不要**定义名为 `fmt` 的 script，否则 `bun fmt` 会改为执行该 script；检查用 `bun fmt --check`）                                                                                                                                                                                                                                                                                                                                                                             |
-| 单元测试       | `bun test`（兼容 Vitest 写法，测试从 `bun:test` 导入）：`packages/core` 与 `packages/engines` 是重点（协议解析、占位编码、分批、规则、提示词组装、各引擎的请求与响应映射）                                                                                                                                                                                                                                                                                                                             |
-| E2E            | Playwright：Chromium 持久化上下文加载构建产物；本地 Node 服务同时提供 fixture 页面和 OpenAI 兼容的流式 mock（按编号标签回写 `[ZH] 原文`）。覆盖：自动翻译（含行内链接保留与批量请求）、Popup 翻译此页 → 仅译文 → 双语 → 显示原文（还原后 DOM 与原始完全一致）、动态新增段落、AI 失败的段落级错误与重试、严格 CSP 页面（页面样式表与 Shadow DOM 样式均生效）、划词翻译与已打开侧边栏中的历史实时出现、快捷翻译、设置页校验与测试连接。UI 文案通过 SW 的 `chrome.i18n.getMessage` 获取，避免依赖系统语言 |
-| CI             | GitHub Actions：在 PR 和推送到 main 时执行 typecheck、lint、format 检查、test、i18n 检查、build + e2e，产出 zip                                                                                                                                                                                                                                                                                                                                                                                        |
-| 发布           | 手动推送 `v*` tag → 构建 → `wxt submit` 提交 Chrome Web Store 与 Edge Add-ons；Edge 凭据保存在 GitHub Secrets 中；Chrome 不用服务账号密钥，而是通过 Workload Identity Federation 用 GitHub OIDC 换取服务账号的短期 access token（`vars.GCP_WORKLOAD_IDENTITY_PROVIDER` / `vars.GCP_SERVICE_ACCOUNT`）                                                                                                                                                                                                  |
-| 协议           | Apache-2.0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 项             | 选型                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 运行时与包管理 | bun（workspaces + catalog）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 扩展框架       | WXT（`@wxt-dev/module-react`），v1 只构建 Chromium MV3                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 语言与类型检查 | TypeScript 7；类型检查用 `bun check`（各包的 `typecheck` script）。`core`、`engines` 拆成 `tsconfig.src.json`（`types: []`）和 `tsconfig.test.json`（`types: ["bun"]`），用 `bun check -b` 一起检查，Bun 的全局类型不会混进源码                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Lint           | `bun lint --type-aware`（沿用 `.oxlintrc.json`；package.json 的 `lint` script 必须调用 `bun lint`，否则 `bun lint` 会改为执行该 script）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 格式化         | `bun fmt`（package.json 中**不要**定义名为 `fmt` 的 script，否则 `bun fmt` 会改为执行该 script；检查用 `bun fmt --check`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 单元测试       | `bun test`（兼容 Vitest 写法，测试从 `bun:test` 导入）：`packages/core` 与 `packages/engines` 是重点（协议解析、占位编码、分批、规则、提示词组装、各引擎的请求与响应映射）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| E2E            | Playwright：Chromium 持久化上下文加载构建产物；本地 Node 服务同时提供 fixture 页面和 OpenAI 兼容的流式 mock（按编号标签回写 `[ZH] 原文`）。覆盖：自动翻译（含行内链接保留与批量请求）、Popup 翻译此页 → 仅译文 → 双语 → 显示原文（还原后 DOM 与原始完全一致）、动态内容（新增、晚到、改动、展开后才显示、不断变化的段落，以及代码块）、长段落与 `<br><br>` 分段、仅译文下保持原文节点原位、输出截断、混合语言页面、相同段落去重、翻译历史去重、AI 失败的段落级错误与重试、严格 CSP 页面（页面样式表与 Shadow DOM 样式均生效）、划词翻译与已打开侧边栏中的历史实时出现、快捷翻译、设置页校验与测试连接。UI 文案通过 SW 的 `chrome.i18n.getMessage` 获取，避免依赖系统语言 |
+| CI             | GitHub Actions：在 PR 和推送到 main 时执行 typecheck、lint、format 检查、test、i18n 检查、build + e2e，产出 zip                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 发布           | 手动推送 `v*` tag → 构建 → `wxt submit` 提交 Chrome Web Store 与 Edge Add-ons；Edge 凭据保存在 GitHub Secrets 中；Chrome 不用服务账号密钥，而是通过 Workload Identity Federation 用 GitHub OIDC 换取服务账号的短期 access token（`vars.GCP_WORKLOAD_IDENTITY_PROVIDER` / `vars.GCP_SERVICE_ACCOUNT`）                                                                                                                                                                                                                                                                                                                                                                    |
+| 协议           | Apache-2.0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## 14. 已知约束与待验证项
 

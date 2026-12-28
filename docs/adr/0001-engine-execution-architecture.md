@@ -2,7 +2,7 @@
 
 内容脚本只负责识别段落和渲染译文，所有翻译引擎都由 Service Worker 统一调用。Service Worker 同时负责排队、分批、缓存、限流、回退，并持有密钥。这样密钥不会进入网页所在的进程，跨域请求也能借助 host_permissions 绕开 CORS，缓存和限流在所有标签页之间共享。
 
-例外是内置引擎（Chrome Translator API）：它不能在 Worker 里使用，所以放在唯一的 Offscreen 文档里运行，由 Service Worker 通过 Port 转发请求。首次下载语言包需要用户手势，因此下载必须从 Popup、Side Panel 或设置页由用户点击发起。
+例外是内置引擎（Chrome Translator API）：它不能在 Worker 里使用，所以放在唯一的 Offscreen 文档里运行，由 Service Worker 通过消息转发请求。首次下载语言包需要用户手势，因此下载必须从 Popup、Side Panel 或设置页由用户点击发起。
 
 ## Considered Options
 
