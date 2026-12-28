@@ -400,5 +400,23 @@
   },
   "engineCount": {
     "message": "$1 engines"
+  },
+  "today": {
+    "message": "Today"
+  },
+  "yesterday": {
+    "message": "Yesterday"
+  },
+  "earlier": {
+    "message": "Earlier"
+  },
+  "expand": {
+    "message": "Expand"
+  },
+  "collapse": {
+    "message": "Collapse"
+  },
+  "translateAgain": {
+    "message": "Translate again"
   }
 }

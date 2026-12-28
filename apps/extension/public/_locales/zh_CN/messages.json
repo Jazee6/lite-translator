@@ -400,5 +400,23 @@
   },
   "engineCount": {
     "message": "$1 个引擎"
+  },
+  "today": {
+    "message": "今天"
+  },
+  "yesterday": {
+    "message": "昨天"
+  },
+  "earlier": {
+    "message": "更早"
+  },
+  "expand": {
+    "message": "展开"
+  },
+  "collapse": {
+    "message": "收起"
+  },
+  "translateAgain": {
+    "message": "重新翻译"
   }
 }
