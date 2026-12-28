@@ -6,7 +6,8 @@ export const TRANSLATE_PORT = 'translate';
 export const SceneSchema = v.picklist(['page', 'selection', 'quick']);
 export type Scene = v.InferOutput<typeof SceneSchema>;
 
-const ItemSchema = v.object({ id: v.string(), text: v.pipe(v.string(), v.maxLength(20_000)) });
+/** A sanity bound only: Engines translate long text in pieces. */
+const ItemSchema = v.object({ id: v.string(), text: v.pipe(v.string(), v.maxLength(200_000)) });
 
 export const ClientMessageSchema = v.variant('type', [
   v.object({
@@ -28,6 +29,11 @@ export const ClientMessageSchema = v.variant('type', [
   v.object({ type: v.literal('cancel'), batchId: v.string() }),
   v.object({ type: v.literal('ping') }),
 ]);
+/** Just enough of a batch to report that it was rejected. */
+export const BatchEnvelopeSchema = v.object({
+  batchId: v.string(),
+  items: v.array(v.object({ id: v.string() })),
+});
 export type ClientMessage = v.InferOutput<typeof ClientMessageSchema>;
 export type BatchMessage = Extract<ClientMessage, { type: 'batch' }>;
 

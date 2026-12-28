@@ -18,17 +18,22 @@ touch();
 /** Hosts Built-in Engine instances; requests per instance run serially (Translator API rule). */
 const instances = new Map<string, Promise<{ translate(text: string): Promise<string> }>>();
 
-async function getInstance(source: string, target: string) {
+async function createInstance(source: string, target: string) {
+  const api = getTranslatorApi();
+  if (!api)
+    throw Object.assign(new Error('Translator API is not available'), { code: 'unavailable' });
+  const availability = await api.availability({ sourceLanguage: source, targetLanguage: target });
+  if (availability !== 'available')
+    throw Object.assign(new Error(NEEDS_DOWNLOAD), { code: NEEDS_DOWNLOAD });
+  return api.create({ sourceLanguage: source, targetLanguage: target });
+}
+
+function getInstance(source: string, target: string) {
   const key = `${source}>${target}`;
   let inst = instances.get(key);
   if (!inst) {
-    const api = getTranslatorApi();
-    if (!api)
-      throw Object.assign(new Error('Translator API is not available'), { code: 'unavailable' });
-    const availability = await api.availability({ sourceLanguage: source, targetLanguage: target });
-    if (availability !== 'available')
-      throw Object.assign(new Error(NEEDS_DOWNLOAD), { code: NEEDS_DOWNLOAD });
-    inst = api.create({ sourceLanguage: source, targetLanguage: target });
+    // Stored before it settles, so concurrent requests share one instance.
+    inst = createInstance(source, target);
     instances.set(key, inst);
     inst.catch(() => instances.delete(key));
   }

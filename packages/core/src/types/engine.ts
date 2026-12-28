@@ -3,6 +3,8 @@ export type EngineKind = 'builtin' | 'free-mt' | 'official-mt' | 'ai';
 export interface EngineCapabilities {
   maxBatchItems: number;
   maxBatchChars: number;
+  /** A longer item is translated in pieces; defaults to maxBatchChars. */
+  maxItemChars?: number;
 }
 
 export interface PageContext {

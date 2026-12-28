@@ -103,6 +103,7 @@ export function createAiEngine(
     capabilities: {
       maxBatchItems: 20,
       maxBatchChars: 4_000,
+      maxItemChars: 8_000,
     },
     translate: (req: TranslateRequest) => translateWithModel(req, run),
   };

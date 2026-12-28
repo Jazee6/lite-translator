@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { BatchMessage, ServerMessage } from './stream-protocol';
+import type { BatchMessage, ClientMessage, ServerMessage } from './stream-protocol';
 import { TRANSLATE_PORT } from './stream-protocol';
 
 type Handler = (msg: ServerMessage) => void;
@@ -19,15 +19,36 @@ export class StreamClient {
   send(req: BatchRequest, onMessage: Handler, onLost: () => void): string {
     const batchId = `${Date.now().toString(36)}-${++this.seq}`;
     this.handlers.set(batchId, { onMessage, onLost });
-    this.connect().postMessage({ type: 'batch', batchId, ...req } satisfies BatchMessage);
+    try {
+      this.connect().postMessage({ type: 'batch', batchId, ...req } satisfies BatchMessage);
+    } catch (e) {
+      // The extension was updated or reloaded and this content script is orphaned: retrying cannot
+      // help, so report errors. Deferred, as the caller does not know the batchId yet.
+      this.handlers.delete(batchId);
+      const message = e instanceof Error ? e.message : String(e);
+      queueMicrotask(() => {
+        for (const { id } of req.items)
+          onMessage({ type: 'error', batchId, id, code: 'unavailable', message });
+        onMessage({ type: 'batch-end', batchId });
+      });
+    }
     this.updatePing();
     return batchId;
   }
 
   cancel(batchId: string) {
     if (!this.handlers.delete(batchId)) return;
-    this.port?.postMessage({ type: 'cancel', batchId });
+    this.post({ type: 'cancel', batchId });
     this.updatePing();
+  }
+
+  /** Best effort: the port may already be gone, in which case so is the work it refers to. */
+  private post(msg: ClientMessage) {
+    try {
+      this.port?.postMessage(msg);
+    } catch {
+      this.port = undefined;
+    }
   }
 
   cancelAll() {
@@ -67,7 +88,7 @@ export class StreamClient {
   /** Incoming messages keep the MV3 service worker alive during long AI streams. */
   private updatePing() {
     if (this.handlers.size && !this.pingTimer) {
-      this.pingTimer = setInterval(() => this.port?.postMessage({ type: 'ping' }), 20_000);
+      this.pingTimer = setInterval(() => this.post({ type: 'ping' }), 20_000);
     } else if (!this.handlers.size && this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = undefined;
