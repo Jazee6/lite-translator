@@ -12,7 +12,7 @@ import { NEEDS_DOWNLOAD } from '../platform/builtin';
 import type { DisplayMode, TranslationStyle } from '../settings';
 import { StreamClient } from '../stream-client';
 import type { ServerMessage } from '../stream-protocol';
-import { detectParagraphLanguage } from './lang-detect';
+import { detectParagraphLanguage, guessParagraphLanguage } from './lang-detect';
 import { injectPageStyle, removePageStyle } from './page-style';
 import {
   encodeParagraph,
@@ -393,14 +393,21 @@ export class PageTranslator {
       .filter((p) => !this.dirty.has(p))
       .toSorted((a, b) => a.distance - b.distance);
     this.queue.clear();
-    const langs = await Promise.all(ordered.map((p) => detectParagraphLanguage(p.text)));
+    const { targetLang } = this.opts;
+    const inTarget = isSameLanguage(this.opts.sourceLang, targetLang);
+    const langs = await Promise.all(
+      ordered.map(async ({ text }) => {
+        const lang = await detectParagraphLanguage(text);
+        if (lang || !inTarget) return lang;
+        // Unsure, on a page in the Target Language: a guess that agrees with the page settles it.
+        const guess = await guessParagraphLanguage(text);
+        return isSameLanguage(guess, targetLang) ? guess : undefined;
+      }),
+    );
     if (session !== this.session) return;
     // One Source Language per batch. The page's own only fills in for text too short to tell, and
     // not when it equals the Target Language: "from Chinese to Chinese" returns text untouched.
-    const { targetLang } = this.opts;
-    const pageLang = isSameLanguage(this.opts.sourceLang, targetLang)
-      ? undefined
-      : normalizeLang(this.opts.sourceLang);
+    const pageLang = inTarget ? undefined : normalizeLang(this.opts.sourceLang);
     const byLang = new Map<string | undefined, Paragraph[]>();
     for (const [i, p] of ordered.entries()) {
       if (this.paragraphs.get(p.id) !== p || p.state !== 'queued') continue;

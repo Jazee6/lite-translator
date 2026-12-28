@@ -136,8 +136,13 @@ function isOptedOut(el: Element): boolean {
   );
 }
 
+/** A component that draws in its shadow root (GitHub's `<relative-time>`): its own text never shows. */
+function drawsItself(el: Element): boolean {
+  return !!el.shadowRoot && !el.shadowRoot.querySelector('slot');
+}
+
 function shouldSkipBlock(el: Element): boolean {
-  return SKIP_TAGS.has(el.tagName.toUpperCase()) || isOwn(el) || isOptedOut(el);
+  return SKIP_TAGS.has(el.tagName.toUpperCase()) || isOwn(el) || isOptedOut(el) || drawsItself(el);
 }
 
 /** Inside something a scan from the top would never have entered: code, an opted-out element… */
@@ -208,7 +213,9 @@ export function isVisualAtom(el: Element): boolean {
 }
 
 function isAtom(el: Element): boolean {
-  return ATOM_TAGS.has(el.tagName.toUpperCase()) || isOptedOut(el) || isHidden(el);
+  return (
+    ATOM_TAGS.has(el.tagName.toUpperCase()) || isOptedOut(el) || drawsItself(el) || isHidden(el)
+  );
 }
 
 /** Flex and grid lay out each child as its own box, so siblings there are not one sentence. */

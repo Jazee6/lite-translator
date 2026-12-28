@@ -211,6 +211,69 @@ test('foreign text on a page in the target language is translated', async ({
   expect(mock.requests.at(-1)!.instructions).toContain('from English into Simplified Chinese');
 });
 
+test('text in the language of a target-language page is not translated into itself', async ({
+  context,
+  sw,
+  mock,
+}) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  // Too short, or too mixed with Latin names, for the language detector to be sure.
+  await page.route('**/page', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<html lang="zh-CN"><body><p>${'这是一个用简体中文书写的网页，讨论最近的天气和旅行计划。'.repeat(8)}</p>
+        <h3>发行时间与版本</h3>
+        <p>现有框架如jQuery和Node.js等受到完全支持。这些库的类型声明在源代码中提供。</p>
+        <p id="en">The weather has been lovely here and we would like to visit again.</p></body></html>`,
+    }),
+  );
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#en lt-translation')).toContainText('[ZH] The weather');
+  await page.waitForTimeout(500);
+  await expect(page.locator('lt-translation')).toHaveCount(1);
+});
+
+test('custom elements neither swallow a translation nor show their text twice', async ({
+  context,
+  sw,
+  mock,
+}) => {
+  const page = await open(context, sw, mock);
+  await page.evaluate(() => {
+    // Like YouTube's <yt-formatted-string>: renders its own data, dropping any other content.
+    customElements.define(
+      'x-text',
+      class extends HTMLElement {
+        connectedCallback() {
+          this.textContent =
+            this.dataset['text'] && !this.closest('lt-translation') ? this.dataset['text'] : '';
+        }
+      },
+    );
+    // Like GitHub's <relative-time>: draws in a shadow root, its light text is only a fallback.
+    customElements.define(
+      'x-time',
+      class extends HTMLElement {
+        connectedCallback() {
+          if (!this.shadowRoot) this.attachShadow({ mode: 'open' }).textContent = '5 days ago';
+        }
+      },
+    );
+  });
+  await append(
+    page,
+    `<h3 id="title"><a href="#"><x-text class="t" data-text="A video title drawn by a component"></x-text></a></h3>
+     <div id="when"><x-time>Monday, October 14</x-time></div><p id="after">The last paragraph.</p>`,
+  );
+  await expect(page.locator('#title lt-translation')).toHaveText(
+    '[ZH] A video title drawn by a component',
+  );
+  await expect(page.locator('#title lt-translation .t')).toHaveCount(1);
+  await expect(page.locator('#after lt-translation')).toContainText('[ZH] The last paragraph.');
+  await expect(page.locator('#when lt-translation')).toHaveCount(0);
+});
+
 test('output cut off by the token limit is retried, never cached', async ({
   context,
   sw,

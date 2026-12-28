@@ -25,6 +25,19 @@ function isBlockHost(t: RenderTarget): boolean {
   return !display.startsWith('inline') && display !== 'contents';
 }
 
+/** The element without its content, to hold the translation of it. */
+function emptyShell(el: Element): Element {
+  let shell = el.cloneNode(false) as Element;
+  if (el.localName.includes('-')) {
+    // A second instance of a component renders its own, missing data over the translation
+    // (YouTube's `<yt-formatted-string>`), so only its looks are taken over.
+    shell = document.createElement('span');
+    for (const { name, value } of el.attributes) shell.setAttribute(name, value);
+  }
+  shell.removeAttribute('id');
+  return shell;
+}
+
 /** Build DOM from decoded inline output. Never parses engine output as HTML. */
 export function buildNodes(nodes: InlineOutput<Node>[]): Node[] {
   return nodes.map((n) => {
@@ -36,8 +49,7 @@ export function buildNodes(nodes: InlineOutput<Node>[]): Node[] {
         (clone as Element).setAttribute('data-lt-media', '');
       return clone;
     }
-    const shell = n.slot.handle.cloneNode(false) as Element;
-    shell.removeAttribute('id');
+    const shell = emptyShell(n.slot.handle as Element);
     shell.append(...buildNodes(n.children));
     return shell;
   });
