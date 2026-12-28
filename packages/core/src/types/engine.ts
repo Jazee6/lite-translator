@@ -39,6 +39,8 @@ export type EngineErrorCode =
   | 'unavailable'
   | 'network'
   | 'bad-response'
+  /** The model stopped before the end (output limit, content filter). */
+  | 'truncated'
   | 'aborted'
   | 'unknown';
 
@@ -52,14 +54,12 @@ export class EngineError extends Error {
     this.name = 'EngineError';
   }
 
-  /** Errors that justify switching to the next Free MT engine in the Fallback Order. */
+  /**
+   * Whether the next Free MT engine in the Fallback Order may succeed. Free MT has no key, so
+   * 401/403 means blocked, and 400 may just be a language this one engine lacks.
+   */
   get fallbackable(): boolean {
-    return (
-      this.code === 'rate-limited' ||
-      this.code === 'unavailable' ||
-      this.code === 'network' ||
-      this.code === 'bad-response'
-    );
+    return this.code !== 'aborted';
   }
 }
 

@@ -56,7 +56,13 @@ function mapAiError(e: unknown): EngineError {
   return toEngineError(e);
 }
 
-function createStreamRunner(model: LanguageModel): TextStreamRunner {
+/** Give up on a model that has sent nothing for this long; it holds a concurrency slot. */
+const IDLE_TIMEOUT_MS = 60_000;
+
+/** Finish reasons that leave the output cut short. */
+const INCOMPLETE = new Set(['length', 'content-filter', 'interrupted', 'error']);
+
+function createStreamRunner(model: LanguageModel, idleMs: number): TextStreamRunner {
   return async function* (instructions, prompt, signal) {
     const result = streamText({
       model,
@@ -64,23 +70,33 @@ function createStreamRunner(model: LanguageModel): TextStreamRunner {
       prompt,
       abortSignal: signal,
       maxRetries: 1,
-      temperature: 0.2,
+      timeout: { firstChunkMs: idleMs, chunkMs: idleMs },
     });
     try {
       for await (const part of result.stream) {
         if (part.type === 'text-delta') yield part.text;
         else if (part.type === 'error') throw mapAiError(part.error);
         else if (part.type === 'abort') throw new EngineError('aborted', 'Aborted');
+        else if (part.type === 'finish' && INCOMPLETE.has(part.finishReason))
+          throw new EngineError('truncated', `Incomplete output (${part.finishReason})`);
       }
     } catch (e) {
-      throw mapAiError(e);
+      const error = mapAiError(e);
+      // The SDK reports its own timeout as an abort too.
+      if (error.code === 'aborted' && !signal.aborted)
+        throw new EngineError('network', 'The model stopped responding');
+      throw error;
     }
   };
 }
 
 /** AI Engine = Provider + model. */
-export function createAiEngine(provider: ProviderConfig, modelId: string): Engine {
-  const run = createStreamRunner(createLanguageModel(provider, modelId));
+export function createAiEngine(
+  provider: ProviderConfig,
+  modelId: string,
+  idleMs = IDLE_TIMEOUT_MS,
+): Engine {
+  const run = createStreamRunner(createLanguageModel(provider, modelId), idleMs);
   return {
     id: aiEngineId(provider.id, modelId),
     kind: 'ai',

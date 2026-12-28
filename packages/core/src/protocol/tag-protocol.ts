@@ -69,10 +69,13 @@ export class TagStreamParser {
     return out;
   }
 
-  /** Flush at end of stream; returns trailing paragraph (if unclosed) and the ids still missing. */
-  end(): { paragraphs: ParsedParagraph[]; missing: string[] } {
+  /**
+   * Flush at end of stream; returns trailing paragraph (if unclosed) and the ids still missing.
+   * When the stream was cut off (`complete` false) the trailing paragraph is partial: it is missing.
+   */
+  end(complete = true): { paragraphs: ParsedParagraph[]; missing: string[] } {
     const paragraphs: ParsedParagraph[] = [];
-    const open = OPEN.exec(this.buffer);
+    const open = complete ? OPEN.exec(this.buffer) : null;
     if (open) {
       const body = this.buffer
         .slice(open.index + open[0].length)

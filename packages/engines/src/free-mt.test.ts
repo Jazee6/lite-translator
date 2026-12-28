@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { decodeInline, encodeInline, toPlainText, type TranslateEvent } from '@lite/core';
 import { createGoogleFreeEngine } from './google-free.ts';
+import { fetchJson } from './http.ts';
 import { createMicrosoftFreeEngine } from './microsoft-free.ts';
 
 async function collect(it: AsyncIterable<TranslateEvent>) {
@@ -83,8 +84,8 @@ describe('google-free', () => {
   it('joins sentence segments and reports per-item errors', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('q=bad')
+      vi.fn(async (_url: string, init: { body: URLSearchParams }) =>
+        init.body.get('q') === 'bad'
           ? new Response('no', { status: 429 })
           : Response.json([
               [
@@ -111,5 +112,30 @@ describe('google-free', () => {
       type: 'error',
       error: { code: 'rate-limited' },
     });
+  });
+});
+
+describe('fetchJson', () => {
+  const slow = (send: (c: ReadableStreamDefaultController) => void) =>
+    Bun.serve({ port: 0, fetch: () => new Response(new ReadableStream({ start: send })) });
+
+  it('gives up on a response that stalls, before or after its headers', async () => {
+    const server = slow((c) => c.enqueue(new TextEncoder().encode('[1,')));
+    await expect(fetchJson(server.url.href, {}, 100)).rejects.toMatchObject({
+      code: 'network',
+      fallbackable: true,
+    });
+    await server.stop(true);
+  });
+
+  it('reports a cancelled request as aborted, which never falls back', async () => {
+    const server = slow(() => {});
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 50);
+    await expect(fetchJson(server.url.href, { signal: ac.signal })).rejects.toMatchObject({
+      code: 'aborted',
+      fallbackable: false,
+    });
+    await server.stop(true);
   });
 });

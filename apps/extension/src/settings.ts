@@ -37,7 +37,7 @@ export function defaultGeneral(): GeneralSettings {
     theme: 'system',
     fallbackOrder: [...FREE_ENGINE_IDS],
     disabledFreeEngines: [],
-    googleFreeClient: 'gtx',
+    googleFreeClient: 'at',
   };
 }
 

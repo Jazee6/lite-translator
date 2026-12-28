@@ -67,6 +67,31 @@ it('uses the tag protocol for batches and retries missing paragraphs once', asyn
   expect(run.calls[1]?.[0]).toContain('Two → 贰');
 });
 
+it('retries the paragraph a truncated stream cut off instead of keeping half of it', async () => {
+  const run: TextStreamRunner = async function* (_i, prompt) {
+    if (!prompt.startsWith('<p')) return yield '二，完整';
+    yield '<p i="1">一</p><p i="2">二，';
+    throw new EngineError('truncated', 'length');
+  };
+  const events = await collect(
+    translateWithModel(
+      {
+        items: [
+          { id: 'a', text: 'One' },
+          { id: 'b', text: 'Two' },
+        ],
+        targetLang: 'zh',
+        signal,
+      },
+      run,
+    ),
+  );
+  expect(events).toEqual([
+    { type: 'done', id: 'a', text: '一' },
+    { type: 'done', id: 'b', text: '二，完整' },
+  ]);
+});
+
 it('reports an error for a paragraph whose retry fails', async () => {
   const run: TextStreamRunner = async function* (_i, prompt) {
     if (prompt.startsWith('<p')) yield '<p i="1">一</p>';

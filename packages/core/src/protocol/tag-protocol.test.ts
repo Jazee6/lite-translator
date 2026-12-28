@@ -80,6 +80,12 @@ describe('TagStreamParser', () => {
     expect(parser.end().paragraphs).toEqual([{ id: 'p-b', text: '二' }]);
   });
 
+  it('reports the trailing paragraph of a truncated stream as missing', () => {
+    const parser = new TagStreamParser(ids);
+    parser.push('<p i="1">一</p><p i="2">二 is cut');
+    expect(parser.end(false)).toEqual({ paragraphs: [], missing: ['p-b', 'p-c'] });
+  });
+
   it('skips empty paragraphs so they are retried', () => {
     const parser = new TagStreamParser(ids);
     expect(parser.push('<p i="1">  </p>')).toEqual([]);

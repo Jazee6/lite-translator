@@ -12,6 +12,8 @@ export function toEngineError(e: unknown): EngineError {
   if (e instanceof EngineError) return e;
   if (e instanceof DOMException && e.name === 'AbortError')
     return new EngineError('aborted', 'Aborted');
+  if (e instanceof DOMException && e.name === 'TimeoutError')
+    return new EngineError('network', 'Request timed out');
   if (e instanceof TypeError) return new EngineError('network', e.message);
   return new EngineError('unknown', e instanceof Error ? e.message : String(e));
 }
@@ -25,11 +27,20 @@ export function decodeEngineEntities(html: string): string {
   return html.replace(/&(quot|#39|#x27|apos|nbsp);/g, (m) => unescapeText(m));
 }
 
-/** fetch + JSON with status → EngineError mapping. */
-export async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
+/** A stalled request would otherwise hold one of the engine's few concurrency slots forever. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** fetch + JSON with a timeout and status → EngineError mapping. */
+export async function fetchJson<T>(
+  url: string,
+  init: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   let res: Response;
   try {
-    res = await fetch(url, init);
+    res = await fetch(url, { ...init, signal });
   } catch (e) {
     throw toEngineError(e);
   }
@@ -43,7 +54,9 @@ export async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
   }
   try {
     return (await res.json()) as T;
-  } catch {
+  } catch (e) {
+    // Cancelled or timed out while the body was still arriving.
+    if (e instanceof DOMException) throw toEngineError(e);
     throw new EngineError('bad-response', 'Response is not valid JSON');
   }
 }

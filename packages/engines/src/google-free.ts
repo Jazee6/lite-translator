@@ -3,7 +3,7 @@ import { fetchJson, mapConcurrent, toEngineError } from './http.ts';
 import { googleLang } from './lang-codes.ts';
 
 export interface GoogleFreeOptions {
-  /** translate_a/single client id; 'gtx' is rate-limited in some regions, 'at' is an alternative. */
+  /** translate_a/single client id; 'gtx' answers 429 in some regions, so 'at' is the default. */
   client?: string;
 }
 
@@ -14,7 +14,7 @@ type GoogleResponse = [Array<[string, ...unknown[]]> | null, ...unknown[]];
 
 /** Free MT via the public translate_a/single endpoint (no key, plain text, one request per item). */
 export function createGoogleFreeEngine(opts: GoogleFreeOptions = {}): Engine {
-  const client = opts.client ?? 'gtx';
+  const client = opts.client ?? 'at';
   return {
     id: 'google-free',
     kind: 'free-mt',
@@ -30,11 +30,15 @@ export function createGoogleFreeEngine(opts: GoogleFreeOptions = {}): Engine {
             sl: googleLang(req.sourceLang),
             tl: googleLang(req.targetLang),
             dt: 't',
-            q: item.text,
           });
           const data = await fetchJson<GoogleResponse>(
             `https://translate.googleapis.com/translate_a/single?${params}`,
-            { signal: req.signal },
+            // The text goes in the body: percent-encoded CJK soon exceeds the URL length limit.
+            {
+              method: 'POST',
+              body: new URLSearchParams({ q: item.text }),
+              signal: req.signal,
+            },
           );
           const segments = data?.[0];
           if (!Array.isArray(segments))

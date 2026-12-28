@@ -68,10 +68,17 @@ export async function* translateWithModel(
   const { text, ids } = serializeBatch(req.items);
   const parser = new TagStreamParser(ids);
   const instructions = buildInstructions({ ...base, mode: 'batch', terms });
-  for await (const chunk of run(instructions, text, req.signal)) {
-    for (const p of parser.push(chunk)) yield { type: 'done', id: p.id, text: p.text };
+  let complete = true;
+  try {
+    for await (const chunk of run(instructions, text, req.signal)) {
+      for (const p of parser.push(chunk)) yield { type: 'done', id: p.id, text: p.text };
+    }
+  } catch (e) {
+    // Keep what arrived whole; the rest is missing and gets its own request below.
+    if (toEngineError(e).code !== 'truncated') throw e;
+    complete = false;
   }
-  const { paragraphs, missing } = parser.end();
+  const { paragraphs, missing } = parser.end(complete);
   for (const p of paragraphs) yield { type: 'done', id: p.id, text: p.text };
 
   for (const id of missing) {
