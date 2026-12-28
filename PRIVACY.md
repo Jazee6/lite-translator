@@ -16,7 +16,7 @@ Lite Translator (氢翻译) is an open-source browser extension. It has no backe
   Each provider handles that text under its own privacy policy.
 
 - **Settings and API keys.** Stored in the extension's storage (`chrome.storage.sync`) and synced by your browser through your browser account if sync is on. API keys are only sent to the provider they belong to. Web pages cannot read them.
-- **Translation cache and Translation History.** Stored locally in the extension's IndexedDB and never uploaded. You can clear the cache in the options page and the history in the side panel.
+- **Translation cache and Translation History.** Stored locally in the extension's IndexedDB and never uploaded. You can clear the cache in the options page and the history in the side panel. Text left in the Quick Translation box is kept in memory only, until you close the browser.
 
 ## What the extension does not do
 

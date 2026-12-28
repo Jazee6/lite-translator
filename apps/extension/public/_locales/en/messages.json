@@ -77,12 +77,6 @@
   "builtinUnavailable": {
     "message": "The built-in engine is not available in this browser."
   },
-  "alwaysTranslateSite": {
-    "message": "Always translate this site"
-  },
-  "neverTranslateSite": {
-    "message": "Never translate this site"
-  },
   "alwaysTranslateLanguage": {
     "message": "Always translate $1"
   },
@@ -391,5 +385,20 @@
   },
   "addLanguage": {
     "message": "Add language"
+  },
+  "autoTranslateSite": {
+    "message": "Auto-translate $1"
+  },
+  "ruleDefault": {
+    "message": "Default"
+  },
+  "ruleAlways": {
+    "message": "Always"
+  },
+  "ruleNever": {
+    "message": "Never"
+  },
+  "engineCount": {
+    "message": "$1 engines"
   }
 }

@@ -77,12 +77,6 @@
   "builtinUnavailable": {
     "message": "当前浏览器不支持内置引擎。"
   },
-  "alwaysTranslateSite": {
-    "message": "总是翻译此站点"
-  },
-  "neverTranslateSite": {
-    "message": "从不翻译此站点"
-  },
   "alwaysTranslateLanguage": {
     "message": "总是翻译$1"
   },
@@ -391,5 +385,20 @@
   },
   "addLanguage": {
     "message": "添加语言"
+  },
+  "autoTranslateSite": {
+    "message": "自动翻译 $1"
+  },
+  "ruleDefault": {
+    "message": "默认"
+  },
+  "ruleAlways": {
+    "message": "总是"
+  },
+  "ruleNever": {
+    "message": "从不"
+  },
+  "engineCount": {
+    "message": "$1 个引擎"
   }
 }

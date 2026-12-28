@@ -1,5 +1,5 @@
 import { storage } from '#imports';
-import type { AutoTranslateRules, TermEntry } from '@lite/core';
+import { emptyRules, type AutoTranslateRules, type TermEntry } from '@lite/core';
 import type { ProviderConfig } from '@lite/engines';
 import { defaultTargetLanguage } from './languages';
 import * as v from 'valibot';
@@ -16,6 +16,8 @@ export interface GeneralSettings {
   targetLang: string;
   /** Target Language of Quick Translation; falls back to targetLang until the user picks one there. */
   quickTargetLang?: string;
+  /** Engines last compared in Quick Translation; the Default Engine until the user picks some. */
+  quickEngineIds?: string[];
   defaultEngineId: string;
   displayMode: DisplayMode;
   translationStyle: TranslationStyle;
@@ -75,6 +77,8 @@ const autoRulesItem = storage.defineItem<AutoTranslateRules>('sync:autoRules', {
   fallback: { alwaysSites: [], neverSites: [], alwaysLanguages: [] },
   version: 1,
 });
+/** Unsent Quick Translation input: a popup closes on blur. In memory only, gone with the browser. */
+const quickDraftItem = storage.defineItem<string>('session:quickDraft', { fallback: '' });
 const termsItem = storage.defineItem<TermEntry[]>('local:terms', { fallback: [], version: 1 });
 const customPromptItem = storage.defineItem<string>('local:customPrompt', {
   fallback: '',
@@ -129,6 +133,18 @@ export async function setAutoRules(rules: AutoTranslateRules) {
   await autoRulesItem.setValue(rules);
 }
 
+/** Edit the stored rules rather than a page's copy, so changes made elsewhere are kept. */
+export async function updateAutoRules(
+  change: (rules: AutoTranslateRules) => AutoTranslateRules,
+): Promise<AutoTranslateRules> {
+  const next = change({ ...emptyRules(), ...(await getAutoRules()) });
+  await setAutoRules(next);
+  return next;
+}
+
+export const getQuickDraft = () => quickDraftItem.getValue();
+export const setQuickDraft = (s: string) => quickDraftItem.setValue(s);
+
 export const getTerms = () => termsItem.getValue();
 export const setTerms = (terms: TermEntry[]) => termsItem.setValue(terms);
 export const getCustomPrompt = () => customPromptItem.getValue();
@@ -155,6 +171,7 @@ const BackupSchema = v.object({
       v.object({
         targetLang: v.string(),
         quickTargetLang: v.string(),
+        quickEngineIds: v.array(v.string()),
         defaultEngineId: v.string(),
         displayMode: v.picklist(['bilingual', 'translation-only']),
         translationStyle: v.picklist(['muted', 'underline', 'highlight', 'blur', 'plain']),

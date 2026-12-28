@@ -19,14 +19,20 @@ export function FieldErrors({ field }: { field: AnyFieldApi }) {
   );
 }
 
+/** Storage writes can fail (e.g. the sync quota). */
+export function toastSaveFailed(e: unknown) {
+  toast.add({
+    title: t('saveFailed', e instanceof Error ? e.message : String(e)),
+    type: 'error',
+  });
+}
+
+/** For forms with a Save button; options that apply at once only report failures. */
 export async function saveWithToast(fn: () => Promise<unknown>) {
   try {
     await fn();
     toast.add({ title: t('saved'), type: 'success' });
   } catch (e) {
-    toast.add({
-      title: t('saveFailed', e instanceof Error ? e.message : String(e)),
-      type: 'error',
-    });
+    toastSaveFailed(e);
   }
 }

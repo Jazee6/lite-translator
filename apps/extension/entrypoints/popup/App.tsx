@@ -1,5 +1,11 @@
 import { browser } from '#imports';
-import { isSameLanguage, siteMatches } from '@lite/core';
+import {
+  isSameLanguage,
+  matchSiteRule,
+  setSiteRule,
+  type AutoTranslateRules,
+  type SiteRule,
+} from '@lite/core';
 import { Alert, AlertDescription } from '@lite/ui/components/alert';
 import { Button } from '@lite/ui/components/button';
 import {
@@ -9,15 +15,14 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@lite/ui/components/empty';
-import { Field, FieldGroup, FieldLabel } from '@lite/ui/components/field';
-import { Label } from '@lite/ui/components/label';
+import { FieldGroup } from '@lite/ui/components/field';
 import { Progress } from '@lite/ui/components/progress';
 import { Separator } from '@lite/ui/components/separator';
 import { Skeleton } from '@lite/ui/components/skeleton';
 import { Spinner } from '@lite/ui/components/spinner';
 import { Switch } from '@lite/ui/components/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@lite/ui/components/tabs';
-import { toast, Toaster } from '@lite/ui/components/toast';
+import { Toaster } from '@lite/ui/components/toast';
 import { ToggleGroup, ToggleGroupItem } from '@lite/ui/components/toggle-group';
 import { GlobeLockIcon, LanguagesIcon, PanelRightIcon, SettingsIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -25,21 +30,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { t } from '@/src/i18n';
 import { languageLabel } from '@/src/languages';
 import { sendMessage, type PageState } from '@/src/messaging';
-import {
-  getAutoRules,
-  getGeneral,
-  patchGeneral,
-  setAutoRules,
-  watchGeneral,
-  type DisplayMode,
-  type GeneralSettings,
-} from '@/src/settings';
-import type { AutoTranslateRules } from '@lite/core';
+import { getAutoRules, updateAutoRules, type DisplayMode } from '@/src/settings';
 import { EngineSelect } from '@/src/ui/EngineSelect';
 import { LanguageSelect } from '@/src/ui/LanguageSelect';
 import { QuickTranslate } from '@/src/ui/QuickTranslate';
+import { SettingRow } from '@/src/ui/SettingRow';
+import { toastSaveFailed } from '@/src/ui/form';
 import { useBuiltinDownload } from '@/src/ui/use-builtin-download';
 import { useEngines } from '@/src/ui/use-engines';
+import { useGeneral } from '@/src/ui/use-general';
 import { GithubLink } from '@/src/ui/GithubLink';
 import { IconButton } from '@/src/ui/IconButton';
 
@@ -47,7 +46,7 @@ export function App() {
   const engines = useEngines();
   const [tab, setTab] = useState<Browser.tabs.Tab>();
   const [page, setPage] = useState<PageState | null>();
-  const [general, setGeneral] = useState<GeneralSettings>();
+  const { general, update } = useGeneral();
   const [rules, setRules] = useState<AutoTranslateRules>();
   const builtin = useBuiltinDownload();
   const hostname = tab?.url ? new URL(tab.url).hostname : '';
@@ -64,15 +63,11 @@ export function App() {
     void (async () => {
       const [active] = await browser.tabs.query({ active: true, currentWindow: true });
       setTab(active);
-      setGeneral(await getGeneral());
       setRules(await getAutoRules());
       if (active?.id !== undefined) await refreshPage(active.id);
       else setPage(null);
     })();
   }, [refreshPage]);
-
-  // The Quick tab can change the Target Language while the Page tab is unmounted.
-  useEffect(() => watchGeneral(() => void getGeneral().then(setGeneral)), []);
 
   useEffect(() => {
     if (tab?.id === undefined || page?.status !== 'translating') return;
@@ -82,7 +77,7 @@ export function App() {
 
   if (!general || !rules || page === undefined)
     return (
-      <div className="flex w-80 flex-col gap-4 p-4">
+      <div className="flex w-88 flex-col gap-4 p-4">
         <Skeleton className="h-6 w-32" />
         <Skeleton className="h-9" />
         <Skeleton className="h-40" />
@@ -109,13 +104,6 @@ export function App() {
   // The content script is gone when the tab navigated or the extension reloaded since the
   // popup opened: show "page unavailable" rather than doing nothing.
   const send = (p: Promise<PageState>) => p.then(setPage, () => setPage(null));
-  // Storage writes can fail (e.g. the sync quota); every handler below ends in this catch.
-  const saveFailed = (e: unknown) =>
-    toast.add({
-      title: t('saveFailed', e instanceof Error ? e.message : String(e)),
-      type: 'error',
-    });
-  const update = async (patch: Partial<GeneralSettings>) => setGeneral(await patchGeneral(patch));
   const toggle = () =>
     send(sendMessage('togglePage', { engineId: general.defaultEngineId }, tabId));
   const changeEngine = async (engineId: string) => {
@@ -131,28 +119,14 @@ export function App() {
     await update({ displayMode: mode });
     await send(sendMessage('setDisplayMode', mode, tabId));
   };
-  const toggleRule = async (list: keyof AutoTranslateRules, value: string, on: boolean) => {
-    const next = {
-      ...rules,
-      [list]: on
-        ? [...rules[list], value]
-        : rules[list].filter(
-            (v) =>
-              !(list === 'alwaysLanguages' ? isSameLanguage(v, value) : siteMatches(hostname, v)),
-          ),
-    };
-    if (on && list === 'alwaysSites')
-      next.neverSites = next.neverSites.filter((v) => !siteMatches(hostname, v));
-    if (on && list === 'neverSites')
-      next.alwaysSites = next.alwaysSites.filter((v) => !siteMatches(hostname, v));
-    await setAutoRules(next);
-    setRules(next);
-  };
+  const saveRules = (change: (rules: AutoTranslateRules) => AutoTranslateRules) =>
+    void updateAutoRules(change).then(setRules, toastSaveFailed);
 
   const label = (id: string) => engines.find((e) => e.id === id)?.label ?? id;
   const translating = page.status === 'translating';
-  const always = rules.alwaysSites.some((s) => siteMatches(hostname, s));
-  const never = rules.neverSites.some((s) => siteMatches(hostname, s));
+  // A rule also covers subdomains, so name the site whose rule is shown and edited here.
+  const siteRule = matchSiteRule(rules, hostname);
+  const site = siteRule?.site ?? hostname;
   const langAlways = rules.alwaysLanguages.some((l) => isSameLanguage(l, page.sourceLang));
 
   return (
@@ -206,72 +180,87 @@ export function App() {
       ) : null}
 
       <FieldGroup className="gap-3">
-        <Field>
-          <FieldLabel htmlFor="engine">{t('engine')}</FieldLabel>
+        <SettingRow label={t('engine')} htmlFor="engine">
           <EngineSelect
             id="engine"
-            className="w-full"
+            className="w-52"
             engines={engines}
             value={general.defaultEngineId}
-            onChange={(e) => void changeEngine(e.target.value).catch(saveFailed)}
+            onChange={(e) => void changeEngine(e.target.value).catch(toastSaveFailed)}
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="target">{t('targetLanguage')}</FieldLabel>
+        </SettingRow>
+        <SettingRow label={t('targetLanguage')} htmlFor="target">
           <LanguageSelect
             id="target"
-            className="w-full"
+            className="w-52"
             value={general.targetLang}
-            onChange={(e) => void changeTarget(e.target.value).catch(saveFailed)}
+            onChange={(e) => void changeTarget(e.target.value).catch(toastSaveFailed)}
           />
-        </Field>
-        <Field>
-          <FieldLabel>{t('displayMode')}</FieldLabel>
+        </SettingRow>
+        <SettingRow label={t('displayMode')}>
           <ToggleGroup
             variant="outline"
-            className="w-full"
+            spacing={0}
+            aria-label={t('displayMode')}
             value={[general.displayMode]}
             onValueChange={(v: string[]) => {
               const mode = v[0] as DisplayMode | undefined;
-              if (mode) void changeMode(mode).catch(saveFailed);
+              if (mode) void changeMode(mode).catch(toastSaveFailed);
             }}
           >
-            <ToggleGroupItem value="bilingual" className="flex-1">
-              {t('bilingual')}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="translation-only" className="flex-1">
-              {t('translationOnly')}
-            </ToggleGroupItem>
+            <ToggleGroupItem value="bilingual">{t('bilingual')}</ToggleGroupItem>
+            <ToggleGroupItem value="translation-only">{t('translationOnly')}</ToggleGroupItem>
           </ToggleGroup>
-        </Field>
+        </SettingRow>
       </FieldGroup>
 
-      <Separator />
-
-      <div className="flex flex-col gap-3">
-        <RuleSwitch
-          id="always-site"
-          label={t('alwaysTranslateSite')}
-          checked={always}
-          onChange={(on) => void toggleRule('alwaysSites', hostname, on).catch(saveFailed)}
-        />
-        <RuleSwitch
-          id="never-site"
-          label={t('neverTranslateSite')}
-          checked={never}
-          onChange={(on) => void toggleRule('neverSites', hostname, on).catch(saveFailed)}
-        />
-        {page.sourceLang ? (
-          <RuleSwitch
-            id="always-lang"
-            label={t('alwaysTranslateLanguage', languageLabel(page.sourceLang))}
-            checked={langAlways}
-            onChange={(on) =>
-              void toggleRule('alwaysLanguages', page.sourceLang!, on).catch(saveFailed)
-            }
-          />
-        ) : null}
-      </div>
+      {hostname || page.sourceLang ? (
+        <>
+          <Separator />
+          <FieldGroup className="gap-3">
+            <h2 className="text-xs font-medium text-muted-foreground">{t('navRules')}</h2>
+            {hostname ? (
+              <SettingRow label={site}>
+                <ToggleGroup
+                  variant="outline"
+                  spacing={0}
+                  aria-label={t('autoTranslateSite', site)}
+                  value={[siteRule?.rule ?? 'default']}
+                  onValueChange={(v: string[]) => {
+                    const rule = v[0] as SiteRule | 'default' | undefined;
+                    if (rule)
+                      saveRules((r) => setSiteRule(r, site, rule === 'default' ? undefined : rule));
+                  }}
+                >
+                  <ToggleGroupItem value="default">{t('ruleDefault')}</ToggleGroupItem>
+                  <ToggleGroupItem value="always">{t('ruleAlways')}</ToggleGroupItem>
+                  <ToggleGroupItem value="never">{t('ruleNever')}</ToggleGroupItem>
+                </ToggleGroup>
+              </SettingRow>
+            ) : null}
+            {page.sourceLang ? (
+              <SettingRow
+                label={t('alwaysTranslateLanguage', languageLabel(page.sourceLang))}
+                htmlFor="always-lang"
+              >
+                <Switch
+                  id="always-lang"
+                  checked={langAlways}
+                  onCheckedChange={(on: boolean) =>
+                    saveRules((r) => ({
+                      ...r,
+                      alwaysLanguages: [
+                        ...r.alwaysLanguages.filter((l) => !isSameLanguage(l, page.sourceLang)),
+                        ...(on ? [page.sourceLang!] : []),
+                      ],
+                    }))
+                  }
+                />
+              </SettingRow>
+            ) : null}
+          </FieldGroup>
+        </>
+      ) : null}
     </PopupShell>
   );
 }
@@ -279,7 +268,7 @@ export function App() {
 /** Header plus the Page/Quick Translation tabs; `children` is the Page Translation tab. */
 function PopupShell({ tabId, children }: { tabId?: number; children: ReactNode }) {
   return (
-    <div className="flex w-80 flex-col gap-4 p-4">
+    <div className="flex w-88 flex-col gap-4 p-4">
       <header className="flex items-center gap-2">
         <LanguagesIcon className="size-4" />
         <h1 className="flex-1 text-sm font-semibold">{t('extName')}</h1>
@@ -323,27 +312,6 @@ function PopupShell({ tabId, children }: { tabId?: number; children: ReactNode }
         </TabsContent>
       </Tabs>
       <Toaster />
-    </div>
-  );
-}
-
-function RuleSwitch({
-  id,
-  label,
-  checked,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <Label htmlFor={id} className="flex-1 font-normal">
-        {label}
-      </Label>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }

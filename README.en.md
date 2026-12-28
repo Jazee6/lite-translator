@@ -10,7 +10,7 @@ Lite Translator (氢翻译) is an immersive bilingual web translation extension 
 
 - Page Translation that inserts translations next to paragraphs, in Bilingual or Translation Only mode; paragraphs are translated as they enter the viewport and new content is picked up automatically
 - Selection Translation with a floating button and streamed results
-- Quick Translation in the side panel with side-by-side engine comparison; Translation History stays on this device
+- Quick Translation in the popup or side panel with side-by-side engine comparison; Translation History stays on this device
 - Built-in engine (Chrome Translator API), free machine translation (Microsoft / Google), official machine translation (Azure / Google Cloud), and AI engines speaking the OpenAI-compatible, Anthropic or Gemini protocol with your own endpoint and models
 - AI batch streaming, page context, Term List, and Custom Prompt
 - Auto-translate rules: always or never translate a site, always translate a language
