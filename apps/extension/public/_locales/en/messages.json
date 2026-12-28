@@ -177,7 +177,7 @@
     "message": "Plain"
   },
   "selectionTrigger": {
-    "message": "Selection translation"
+    "message": "Trigger"
   },
   "triggerOff": {
     "message": "Off"
@@ -308,12 +308,6 @@
   "imported": {
     "message": "Imported"
   },
-  "alwaysSites": {
-    "message": "Always translate sites"
-  },
-  "neverSites": {
-    "message": "Never translate sites"
-  },
   "alwaysLanguages": {
     "message": "Always translate languages"
   },
@@ -343,9 +337,6 @@
   },
   "shortcuts": {
     "message": "Keyboard shortcuts"
-  },
-  "shortcutsHint": {
-    "message": "Alt+A translates or restores the page. Change shortcuts at chrome://extensions/shortcuts."
   },
   "errSite": {
     "message": "Enter a domain such as example.com or *.example.com"
@@ -418,5 +409,35 @@
   },
   "translateAgain": {
     "message": "Translate again"
+  },
+  "selectionTranslation": {
+    "message": "Selection Translation"
+  },
+  "appearance": {
+    "message": "Appearance"
+  },
+  "commandOpenPopup": {
+    "message": "Open the popup"
+  },
+  "edit": {
+    "message": "Edit"
+  },
+  "shortcutUnset": {
+    "message": "Not set"
+  },
+  "advanced": {
+    "message": "Advanced"
+  },
+  "siteRules": {
+    "message": "Sites"
+  },
+  "site": {
+    "message": "Domain"
+  },
+  "previewOriginal": {
+    "message": "La lecture est la meilleure façon d’apprendre une langue."
+  },
+  "previewTranslation": {
+    "message": "Reading is the best way to learn a language."
   }
 }

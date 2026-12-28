@@ -1,24 +1,32 @@
-import { emptyRules, type AutoTranslateRules } from '@lite/core';
+import {
+  emptyRules,
+  listSiteRules,
+  setSiteRule,
+  type AutoTranslateRules,
+  type SiteRule,
+} from '@lite/core';
 import { Button } from '@lite/ui/components/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@lite/ui/components/card';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@lite/ui/components/empty';
-import { Field } from '@lite/ui/components/field';
+import { Field, FieldLabel } from '@lite/ui/components/field';
 import { Input } from '@lite/ui/components/input';
 import { Item, ItemActions, ItemContent, ItemTitle } from '@lite/ui/components/item';
+import { NativeSelect, NativeSelectOption } from '@lite/ui/components/native-select';
 import { Skeleton } from '@lite/ui/components/skeleton';
 import { useForm } from '@tanstack/react-form';
 import { GlobeIcon, LanguagesIcon, PlusIcon, Trash2Icon, type LucideIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import * as v from 'valibot';
 import { t } from '@/src/i18n';
 import { LANGUAGE_CODES, languageLabel } from '@/src/languages';
-import { getAutoRules, setAutoRules } from '@/src/settings';
-import { FieldErrors, isInvalid, saveWithToast } from '@/src/ui/form';
+import { getAutoRules, updateAutoRules, watchAutoRules } from '@/src/settings';
+import { FieldErrors, isInvalid, toastSaveFailed } from '@/src/ui/form';
 import { FormDialog } from '@/src/ui/FormDialog';
 import { IconButton } from '@/src/ui/IconButton';
 import { LanguageSelect } from '@/src/ui/LanguageSelect';
 
 const SiteSchema = v.object({
+  rule: v.picklist(['always', 'never']),
   value: v.pipe(
     v.string(),
     v.trim(),
@@ -29,58 +37,62 @@ const SiteSchema = v.object({
 
 export function RulesSection() {
   const [rules, setRules] = useState<AutoTranslateRules>();
-  useEffect(() => void getAutoRules().then((r) => setRules({ ...emptyRules(), ...r })), []);
+  useEffect(() => {
+    const load = () => void getAutoRules().then((r) => setRules({ ...emptyRules(), ...r }));
+    load();
+    return watchAutoRules(load);
+  }, []);
   if (!rules) return <Skeleton className="h-96" />;
 
-  // Apply each edit to the stored rules, not this page's copy, so popup changes are kept.
-  const save = (key: keyof AutoTranslateRules, edit: (list: string[]) => string[]) =>
-    saveWithToast(async () => {
-      const current = { ...emptyRules(), ...(await getAutoRules()) };
-      const next = { ...current, [key]: edit(current[key]) };
-      await setAutoRules(next);
-      setRules(next);
-    });
-  const add = (key: keyof AutoTranslateRules, value: string) =>
-    rules[key].includes(value)
-      ? Promise.resolve()
-      : save(key, (list) => (list.includes(value) ? list : [...list, value]));
-  const remove = (key: keyof AutoTranslateRules, value: string) =>
-    void save(key, (list) => list.filter((x) => x !== value));
+  const save = (change: (rules: AutoTranslateRules) => AutoTranslateRules) =>
+    updateAutoRules(change).then(setRules, toastSaveFailed);
+  const saveSite = (site: string, rule?: SiteRule) => save((r) => setSiteRule(r, site, rule));
+  const saveLanguage = (lang: string, on: boolean) =>
+    save((r) => ({
+      ...r,
+      alwaysLanguages: [...r.alwaysLanguages.filter((l) => l !== lang), ...(on ? [lang] : [])],
+    }));
+  const sites = listSiteRules(rules);
 
   return (
     <div className="flex flex-col gap-6">
-      {(['alwaysSites', 'neverSites'] as const).map((key) => (
-        <Card key={key}>
-          <CardHeader>
-            <CardTitle>{t(key)}</CardTitle>
-            <CardAction>
-              <SiteDialog onAdd={(site) => add(key, site)} />
-            </CardAction>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            <RuleList
-              icon={GlobeIcon}
-              values={rules[key]}
-              label={(x) => x}
-              onRemove={(x) => remove(key, x)}
-            />
-          </CardContent>
-        </Card>
-      ))}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('siteRules')}</CardTitle>
+          <CardAction>
+            <SiteDialog onAdd={saveSite} />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {sites.map(({ site, rule }) => (
+            <RuleItem key={site} label={site} onRemove={() => void saveSite(site)}>
+              <SiteRuleSelect
+                size="sm"
+                aria-label={t('autoTranslateSite', site)}
+                value={rule}
+                onChange={(e) => void saveSite(site, e.target.value as SiteRule)}
+              />
+            </RuleItem>
+          ))}
+          {sites.length ? null : <RulesEmpty icon={GlobeIcon} />}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>{t('alwaysLanguages')}</CardTitle>
           <CardAction>
-            <LanguageDialog onAdd={(lang) => add('alwaysLanguages', lang)} />
+            <LanguageDialog onAdd={(lang) => saveLanguage(lang, true)} />
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
-          <RuleList
-            icon={LanguagesIcon}
-            values={rules.alwaysLanguages}
-            label={languageLabel}
-            onRemove={(x) => remove('alwaysLanguages', x)}
-          />
+          {rules.alwaysLanguages.map((lang) => (
+            <RuleItem
+              key={lang}
+              label={languageLabel(lang)}
+              onRemove={() => void saveLanguage(lang, false)}
+            />
+          ))}
+          {rules.alwaysLanguages.length ? null : <RulesEmpty icon={LanguagesIcon} />}
         </CardContent>
       </Card>
     </div>
@@ -96,13 +108,22 @@ function AddButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function SiteDialog({ onAdd }: { onAdd: (site: string) => Promise<unknown> }) {
+function SiteRuleSelect(props: ComponentProps<typeof NativeSelect>) {
+  return (
+    <NativeSelect {...props}>
+      <NativeSelectOption value="always">{t('ruleAlways')}</NativeSelectOption>
+      <NativeSelectOption value="never">{t('ruleNever')}</NativeSelectOption>
+    </NativeSelect>
+  );
+}
+
+function SiteDialog({ onAdd }: { onAdd: (site: string, rule: SiteRule) => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
   const form = useForm({
-    defaultValues: { value: '' },
+    defaultValues: { value: '', rule: 'always' as SiteRule },
     validators: { onSubmit: SiteSchema },
     onSubmit: async ({ value }) => {
-      await onAdd(value.value.trim().toLowerCase());
+      await onAdd(value.value.trim().toLowerCase(), value.rule);
       setOpen(false);
     },
   });
@@ -125,14 +146,27 @@ function SiteDialog({ onAdd }: { onAdd: (site: string) => Promise<unknown> }) {
         <form.Field name="value">
           {(field) => (
             <Field data-invalid={isInvalid(field)}>
+              <FieldLabel htmlFor="site">{t('site')}</FieldLabel>
               <Input
-                aria-label={t('addSite')}
+                id="site"
                 placeholder={t('sitePlaceholder')}
                 aria-invalid={isInvalid(field)}
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
               />
               <FieldErrors field={field} />
+            </Field>
+          )}
+        </form.Field>
+        <form.Field name="rule">
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor="site-rule">{t('navRules')}</FieldLabel>
+              <SiteRuleSelect
+                id="site-rule"
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value as SiteRule)}
+              />
             </Field>
           )}
         </form.Field>
@@ -168,38 +202,39 @@ function LanguageDialog({ onAdd }: { onAdd: (lang: string) => Promise<unknown> }
   );
 }
 
-function RuleList({
-  icon: Icon,
-  values,
+function RulesEmpty({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Icon />
+        </EmptyMedia>
+        <EmptyTitle>{t('listEmpty')}</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+function RuleItem({
   label,
   onRemove,
+  children,
 }: {
-  icon: LucideIcon;
-  values: string[];
-  label: (v: string) => string;
-  onRemove: (v: string) => void;
+  label: string;
+  onRemove: () => void;
+  children?: ReactNode;
 }) {
-  if (!values.length)
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Icon />
-          </EmptyMedia>
-          <EmptyTitle>{t('listEmpty')}</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
-    );
-  return values.map((x) => (
-    <Item key={x} variant="outline" size="sm">
+  return (
+    <Item variant="outline" size="sm">
       <ItemContent>
-        <ItemTitle>{label(x)}</ItemTitle>
+        <ItemTitle>{label}</ItemTitle>
       </ItemContent>
       <ItemActions>
-        <IconButton size="icon-xs" variant="ghost" label={t('delete')} onClick={() => onRemove(x)}>
+        {children}
+        <IconButton size="icon-xs" variant="ghost" label={t('delete')} onClick={onRemove}>
           <Trash2Icon />
         </IconButton>
       </ItemActions>
     </Item>
-  ));
+  );
 }

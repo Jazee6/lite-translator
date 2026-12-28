@@ -11,6 +11,7 @@ import {
 import { Button } from '@lite/ui/components/button';
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -52,28 +53,28 @@ export function DataSection() {
           <CardDescription>
             {entries === undefined ? null : t('cacheEntries', String(entries))}
           </CardDescription>
+          <CardAction>
+            <AlertDialog>
+              <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>
+                {t('clearCache')}
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t('clearCacheConfirm')}</AlertDialogTitle>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                  <AlertDialogAction
+                    variant="destructive"
+                    onClick={() => void db.cache.clear().then(() => setEntries(0))}
+                  >
+                    {t('confirm')}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </CardAction>
         </CardHeader>
-        <CardFooter align="end">
-          <AlertDialog>
-            <AlertDialogTrigger render={<Button variant="outline" />}>
-              {t('clearCache')}
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t('clearCacheConfirm')}</AlertDialogTitle>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  onClick={() => void db.cache.clear().then(() => setEntries(0))}
-                >
-                  {t('confirm')}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </CardFooter>
       </Card>
       <Card>
         <CardHeader>

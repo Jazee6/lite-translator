@@ -16,7 +16,7 @@ export function App() {
         <GithubLink />
       </header>
       <Tabs defaultValue="general" orientation="vertical" className="gap-6">
-        <TabsList className="h-fit w-40 shrink-0">
+        <TabsList className="sticky top-6 h-fit w-40 shrink-0">
           <TabsTrigger value="general">{t('navGeneral')}</TabsTrigger>
           <TabsTrigger value="engines">{t('navEngines')}</TabsTrigger>
           <TabsTrigger value="ai">{t('navAi')}</TabsTrigger>

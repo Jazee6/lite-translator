@@ -10,7 +10,14 @@ import {
 } from '@lite/ui/components/alert-dialog';
 import { Badge } from '@lite/ui/components/badge';
 import { Button } from '@lite/ui/components/button';
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@lite/ui/components/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@lite/ui/components/card';
 import {
   Empty,
   EmptyDescription,
@@ -100,6 +107,7 @@ export function ProvidersCard() {
     <Card>
       <CardHeader>
         <CardTitle>{t('aiProviders')}</CardTitle>
+        <CardDescription>{t('keysSyncNotice')}</CardDescription>
         <CardAction>
           <Button size="sm" variant="outline" onClick={() => openForm()}>
             <PlusIcon />

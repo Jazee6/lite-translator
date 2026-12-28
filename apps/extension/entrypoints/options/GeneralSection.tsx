@@ -1,178 +1,193 @@
+import { browser } from '#imports';
 import { Button } from '@lite/ui/components/button';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@lite/ui/components/card';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@lite/ui/components/field';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@lite/ui/components/card';
+import { FieldGroup } from '@lite/ui/components/field';
 import { NativeSelect, NativeSelectOption } from '@lite/ui/components/native-select';
 import { Skeleton } from '@lite/ui/components/skeleton';
-import { Spinner } from '@lite/ui/components/spinner';
-import { useForm } from '@tanstack/react-form';
-import { useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useState } from 'react';
+import { injectPageStyle } from '@/src/content/page-style';
 import { t } from '@/src/i18n';
-import { getGeneral, patchGeneral, type GeneralSettings } from '@/src/settings';
+import type { DisplayMode, GeneralSettings, TranslationStyle } from '@/src/settings';
 import { EngineSelect } from '@/src/ui/EngineSelect';
-import { saveWithToast } from '@/src/ui/form';
+import { toastSaveFailed } from '@/src/ui/form';
 import { LanguageSelect } from '@/src/ui/LanguageSelect';
+import { SettingRow } from '@/src/ui/SettingRow';
 import { useEngines } from '@/src/ui/use-engines';
+import { useGeneral } from '@/src/ui/use-general';
 
 export function GeneralSection() {
-  const [initial, setInitial] = useState<GeneralSettings>();
-  useEffect(() => void getGeneral().then(setInitial), []);
-  if (!initial) return <Skeleton className="h-96" />;
-  return <GeneralForm initial={initial} />;
+  const { general, update } = useGeneral();
+  const engines = useEngines();
+  if (!general) return <Skeleton className="h-96" />;
+  const save = (patch: Partial<GeneralSettings>) => void update(patch).catch(toastSaveFailed);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('tabTranslate')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup className="gap-4">
+            <SettingRow label={t('targetLanguage')} htmlFor="targetLang">
+              <LanguageSelect
+                id="targetLang"
+                className="w-56"
+                value={general.targetLang}
+                onChange={(e) => save({ targetLang: e.target.value })}
+              />
+            </SettingRow>
+            <SettingRow label={t('defaultEngine')} htmlFor="defaultEngineId">
+              <EngineSelect
+                id="defaultEngineId"
+                className="w-56"
+                engines={engines}
+                value={general.defaultEngineId}
+                onChange={(e) => save({ defaultEngineId: e.target.value })}
+              />
+            </SettingRow>
+            <SettingRow label={t('displayMode')} htmlFor="displayMode">
+              <NativeSelect
+                id="displayMode"
+                className="w-56"
+                value={general.displayMode}
+                onChange={(e) => save({ displayMode: e.target.value as DisplayMode })}
+              >
+                <NativeSelectOption value="bilingual">{t('bilingual')}</NativeSelectOption>
+                <NativeSelectOption value="translation-only">
+                  {t('translationOnly')}
+                </NativeSelectOption>
+              </NativeSelect>
+            </SettingRow>
+            <SettingRow label={t('translationStyle')} htmlFor="translationStyle">
+              <NativeSelect
+                id="translationStyle"
+                className="w-56"
+                // Translation Styles only exist next to an original.
+                disabled={general.displayMode === 'translation-only'}
+                value={general.translationStyle}
+                onChange={(e) => save({ translationStyle: e.target.value as TranslationStyle })}
+              >
+                <NativeSelectOption value="muted">{t('styleMuted')}</NativeSelectOption>
+                <NativeSelectOption value="underline">{t('styleUnderline')}</NativeSelectOption>
+                <NativeSelectOption value="highlight">{t('styleHighlight')}</NativeSelectOption>
+                <NativeSelectOption value="blur">{t('styleBlur')}</NativeSelectOption>
+                <NativeSelectOption value="plain">{t('stylePlain')}</NativeSelectOption>
+              </NativeSelect>
+            </SettingRow>
+            <StylePreview mode={general.displayMode} style={general.translationStyle} />
+          </FieldGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('selectionTranslation')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <SettingRow label={t('selectionTrigger')} htmlFor="selectionTrigger">
+            <NativeSelect
+              id="selectionTrigger"
+              className="w-56"
+              value={general.selectionTrigger}
+              onChange={(e) =>
+                save({ selectionTrigger: e.target.value as GeneralSettings['selectionTrigger'] })
+              }
+            >
+              <NativeSelectOption value="off">{t('triggerOff')}</NativeSelectOption>
+              <NativeSelectOption value="button">{t('triggerButton')}</NativeSelectOption>
+              <NativeSelectOption value="instant">{t('triggerInstant')}</NativeSelectOption>
+              <NativeSelectOption value="modifier">{t('triggerModifier')}</NativeSelectOption>
+            </NativeSelect>
+          </SettingRow>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('appearance')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <SettingRow label={t('theme')} htmlFor="theme">
+            <NativeSelect
+              id="theme"
+              className="w-56"
+              value={general.theme}
+              onChange={(e) => save({ theme: e.target.value as GeneralSettings['theme'] })}
+            >
+              <NativeSelectOption value="system">{t('themeSystem')}</NativeSelectOption>
+              <NativeSelectOption value="light">{t('themeLight')}</NativeSelectOption>
+              <NativeSelectOption value="dark">{t('themeDark')}</NativeSelectOption>
+            </NativeSelect>
+          </SettingRow>
+        </CardContent>
+      </Card>
+
+      <ShortcutsCard />
+    </div>
+  );
 }
 
-function GeneralForm({ initial }: { initial: GeneralSettings }) {
-  const engines = useEngines();
-  const saved = useRef<Partial<GeneralSettings>>(initial);
-  const form = useForm({
-    defaultValues: {
-      targetLang: initial.targetLang,
-      defaultEngineId: initial.defaultEngineId,
-      displayMode: initial.displayMode,
-      translationStyle: initial.translationStyle,
-      selectionTrigger: initial.selectionTrigger,
-      theme: initial.theme,
-    },
-    // Patch only what changed here, so settings changed meanwhile in the popup are kept.
-    onSubmit: ({ value }) =>
-      saveWithToast(async () => {
-        const patch = Object.fromEntries(
-          Object.entries(value).filter(([k, x]) => saved.current[k as keyof typeof value] !== x),
-        );
-        await patchGeneral(patch);
-        saved.current = value;
-      }),
-  });
+/** Uses the very stylesheet pages get, so the sample cannot drift from the real thing. */
+function StylePreview({ mode, style }: { mode: DisplayMode; style: TranslationStyle }) {
+  useEffect(injectPageStyle, []);
+  const only = mode === 'translation-only';
+  return (
+    <div className="rounded-2xl bg-muted/50 px-4 py-3 leading-relaxed">
+      {only ? null : t('previewOriginal')}
+      {createElement(
+        'lt-translation',
+        only ? { 'data-lt-only': '' } : { 'data-lt-block': '', 'data-lt-style': style },
+        t('previewTranslation'),
+      )}
+    </div>
+  );
+}
 
+function ShortcutsCard() {
+  const [shortcuts, setShortcuts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const load = () =>
+      void browser.commands
+        .getAll()
+        .then((all) =>
+          setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
+        );
+    load();
+    // Shortcuts are edited on the browser's own page; re-read them on the way back.
+    window.addEventListener('focus', load);
+    return () => window.removeEventListener('focus', load);
+  }, []);
+
+  const rows = [
+    { name: 'toggle-page', label: t('commandTogglePage') },
+    { name: '_execute_action', label: t('commandOpenPopup') },
+  ];
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('navGeneral')}</CardTitle>
+        <CardTitle>{t('shortcuts')}</CardTitle>
+        <CardAction>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void browser.tabs.create({ url: 'chrome://extensions/shortcuts' })}
+          >
+            {t('edit')}
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent>
-        <form
-          id="general-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <FieldGroup>
-            <form.Field name="targetLang">
-              {(field) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>{t('targetLanguage')}</FieldLabel>
-                  <LanguageSelect
-                    id={field.name}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="defaultEngineId">
-              {(field) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>{t('defaultEngine')}</FieldLabel>
-                  <EngineSelect
-                    id={field.name}
-                    engines={engines}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="displayMode">
-              {(field) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>{t('displayMode')}</FieldLabel>
-                  <NativeSelect
-                    id={field.name}
-                    value={field.state.value}
-                    onChange={(e) =>
-                      field.handleChange(e.target.value as GeneralSettings['displayMode'])
-                    }
-                  >
-                    <NativeSelectOption value="bilingual">{t('bilingual')}</NativeSelectOption>
-                    <NativeSelectOption value="translation-only">
-                      {t('translationOnly')}
-                    </NativeSelectOption>
-                  </NativeSelect>
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="translationStyle">
-              {(field) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>{t('translationStyle')}</FieldLabel>
-                  <NativeSelect
-                    id={field.name}
-                    value={field.state.value}
-                    onChange={(e) =>
-                      field.handleChange(e.target.value as GeneralSettings['translationStyle'])
-                    }
-                  >
-                    <NativeSelectOption value="muted">{t('styleMuted')}</NativeSelectOption>
-                    <NativeSelectOption value="underline">{t('styleUnderline')}</NativeSelectOption>
-                    <NativeSelectOption value="highlight">{t('styleHighlight')}</NativeSelectOption>
-                    <NativeSelectOption value="blur">{t('styleBlur')}</NativeSelectOption>
-                    <NativeSelectOption value="plain">{t('stylePlain')}</NativeSelectOption>
-                  </NativeSelect>
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="selectionTrigger">
-              {(field) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>{t('selectionTrigger')}</FieldLabel>
-                  <NativeSelect
-                    id={field.name}
-                    value={field.state.value}
-                    onChange={(e) =>
-                      field.handleChange(e.target.value as GeneralSettings['selectionTrigger'])
-                    }
-                  >
-                    <NativeSelectOption value="off">{t('triggerOff')}</NativeSelectOption>
-                    <NativeSelectOption value="button">{t('triggerButton')}</NativeSelectOption>
-                    <NativeSelectOption value="instant">{t('triggerInstant')}</NativeSelectOption>
-                    <NativeSelectOption value="modifier">{t('triggerModifier')}</NativeSelectOption>
-                  </NativeSelect>
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="theme">
-              {(field) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>{t('theme')}</FieldLabel>
-                  <NativeSelect
-                    id={field.name}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value as GeneralSettings['theme'])}
-                  >
-                    <NativeSelectOption value="system">{t('themeSystem')}</NativeSelectOption>
-                    <NativeSelectOption value="light">{t('themeLight')}</NativeSelectOption>
-                    <NativeSelectOption value="dark">{t('themeDark')}</NativeSelectOption>
-                  </NativeSelect>
-                </Field>
-              )}
-            </form.Field>
-            <Field>
-              <FieldLabel>{t('shortcuts')}</FieldLabel>
-              <FieldDescription>{t('shortcutsHint')}</FieldDescription>
-            </Field>
-          </FieldGroup>
-        </form>
+        <FieldGroup className="gap-4">
+          {rows.map((r) => (
+            <SettingRow key={r.name} label={r.label}>
+              <kbd className="font-sans text-sm text-muted-foreground">
+                {shortcuts[r.name] || t('shortcutUnset')}
+              </kbd>
+            </SettingRow>
+          ))}
+        </FieldGroup>
       </CardContent>
-      <CardFooter align="end">
-        <form.Subscribe selector={(s) => s.isSubmitting}>
-          {(submitting) => (
-            <Button type="submit" form="general-form" disabled={submitting}>
-              {submitting ? <Spinner /> : null}
-              {t('save')}
-            </Button>
-          )}
-        </form.Subscribe>
-      </CardFooter>
     </Card>
   );
 }

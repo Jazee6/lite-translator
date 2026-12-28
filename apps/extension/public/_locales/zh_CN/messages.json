@@ -177,7 +177,7 @@
     "message": "无样式"
   },
   "selectionTrigger": {
-    "message": "划词翻译触发方式"
+    "message": "触发方式"
   },
   "triggerOff": {
     "message": "关闭"
@@ -308,12 +308,6 @@
   "imported": {
     "message": "已导入"
   },
-  "alwaysSites": {
-    "message": "总是翻译的站点"
-  },
-  "neverSites": {
-    "message": "从不翻译的站点"
-  },
   "alwaysLanguages": {
     "message": "总是翻译的语言"
   },
@@ -343,9 +337,6 @@
   },
   "shortcuts": {
     "message": "快捷键"
-  },
-  "shortcutsHint": {
-    "message": "Alt+A 翻译或还原当前页；可在 chrome://extensions/shortcuts 修改。"
   },
   "errSite": {
     "message": "请输入域名，例如 example.com 或 *.example.com"
@@ -418,5 +409,35 @@
   },
   "translateAgain": {
     "message": "重新翻译"
+  },
+  "selectionTranslation": {
+    "message": "划词翻译"
+  },
+  "appearance": {
+    "message": "外观"
+  },
+  "commandOpenPopup": {
+    "message": "打开扩展弹窗"
+  },
+  "edit": {
+    "message": "修改"
+  },
+  "shortcutUnset": {
+    "message": "未设置"
+  },
+  "advanced": {
+    "message": "高级选项"
+  },
+  "siteRules": {
+    "message": "站点"
+  },
+  "site": {
+    "message": "域名"
+  },
+  "previewOriginal": {
+    "message": "Reading is the best way to learn a language."
+  },
+  "previewTranslation": {
+    "message": "阅读是学习语言的最佳方式。"
   }
 }

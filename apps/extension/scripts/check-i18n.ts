@@ -34,7 +34,7 @@ for (const [l, set] of keys) {
         if (!otherSet.has(k)) problems.push(`${other}: missing "${k}" (present in ${l})`);
 }
 // Dynamic keys (t(variable)) cannot be checked; keep them in this allow-list.
-const dynamic = ['engineMicrosoftFree', 'engineGoogleFree', 'alwaysSites', 'neverSites'];
+const dynamic = ['engineMicrosoftFree', 'engineGoogleFree'];
 for (const k of dynamic)
   for (const [l, set] of keys) if (!set.has(k)) problems.push(`${l}: missing "${k}"`);
 for (const k of keys.get('en')!)

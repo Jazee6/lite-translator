@@ -1,4 +1,3 @@
-import { Alert, AlertDescription } from '@lite/ui/components/alert';
 import { Button } from '@lite/ui/components/button';
 import { ButtonGroup } from '@lite/ui/components/button-group';
 import {
@@ -9,6 +8,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@lite/ui/components/card';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@lite/ui/components/collapsible';
 import { Field, FieldGroup, FieldLabel } from '@lite/ui/components/field';
 import { Input } from '@lite/ui/components/input';
 import {
@@ -22,32 +26,28 @@ import { Skeleton } from '@lite/ui/components/skeleton';
 import { Spinner } from '@lite/ui/components/spinner';
 import { Switch } from '@lite/ui/components/switch';
 import { useForm } from '@tanstack/react-form';
-import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import * as v from 'valibot';
 import { freeHealthItem, type FreeHealth } from '@/src/background/health';
 import { t } from '@/src/i18n';
 import {
-  getGeneral,
   getOfficialKeys,
-  patchGeneral,
   setOfficialKeys,
   type GeneralSettings,
   type OfficialKeys,
 } from '@/src/settings';
-import { FieldErrors, isInvalid, saveWithToast } from '@/src/ui/form';
+import { FieldErrors, isInvalid, saveWithToast, toastSaveFailed } from '@/src/ui/form';
+import { useGeneral } from '@/src/ui/use-general';
 import { ProvidersCard } from './ProvidersCard';
 import { IconButton } from '@/src/ui/IconButton';
 
 export function EnginesSection() {
   return (
     <div className="flex flex-col gap-6">
-      <Alert>
-        <AlertDescription>{t('keysSyncNotice')}</AlertDescription>
-      </Alert>
-      <FreeMtCard />
-      <OfficialCard />
       <ProvidersCard />
+      <OfficialCard />
+      <FreeMtCard />
     </div>
   );
 }
@@ -58,21 +58,19 @@ const FREE_LABEL: Record<string, string> = {
 };
 
 function FreeMtCard() {
-  const [general, setGeneral] = useState<GeneralSettings>();
+  const { general, update: patch } = useGeneral();
   const [health, setHealth] = useState<Record<string, FreeHealth>>({});
   useEffect(() => {
-    void getGeneral().then(setGeneral);
     void freeHealthItem.getValue().then(setHealth);
   }, []);
   if (!general) return <Skeleton className="h-48" />;
 
-  const update = (patch: Partial<GeneralSettings>) =>
-    saveWithToast(async () => setGeneral(await patchGeneral(patch)));
+  const update = (change: Partial<GeneralSettings>) => void patch(change).catch(toastSaveFailed);
   const move = (i: number, d: number) => {
     const order = [...general.fallbackOrder];
     const [x] = order.splice(i, 1);
     order.splice(i + d, 0, x!);
-    void update({ fallbackOrder: order });
+    update({ fallbackOrder: order });
   };
 
   return (
@@ -117,9 +115,10 @@ function FreeMtCard() {
                   </IconButton>
                 </ButtonGroup>
                 <Switch
+                  aria-label={t(FREE_LABEL[id] ?? id)}
                   checked={enabled}
                   onCheckedChange={(on: boolean) =>
-                    void update({
+                    update({
                       disabledFreeEngines: on
                         ? general.disabledFreeEngines.filter((x) => x !== id)
                         : [...general.disabledFreeEngines, id],
@@ -130,18 +129,26 @@ function FreeMtCard() {
             </Item>
           );
         })}
-        <Field className="pt-2">
-          <FieldLabel htmlFor="gclient">{t('googleFreeClient')}</FieldLabel>
-          <Input
-            id="gclient"
-            defaultValue={general.googleFreeClient}
-            onBlur={(e) =>
-              e.target.value.trim() &&
-              e.target.value !== general.googleFreeClient &&
-              void update({ googleFreeClient: e.target.value.trim() })
-            }
-          />
-        </Field>
+        <Collapsible>
+          <CollapsibleTrigger render={<Button size="sm" variant="ghost" className="group" />}>
+            <ChevronRightIcon className="transition-transform group-data-panel-open:rotate-90" />
+            {t('advanced')}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <Field className="pt-2">
+              <FieldLabel htmlFor="gclient">{t('googleFreeClient')}</FieldLabel>
+              <Input
+                id="gclient"
+                defaultValue={general.googleFreeClient}
+                onBlur={(e) =>
+                  e.target.value.trim() &&
+                  e.target.value !== general.googleFreeClient &&
+                  update({ googleFreeClient: e.target.value.trim() })
+                }
+              />
+            </Field>
+          </CollapsibleContent>
+        </Collapsible>
       </CardContent>
     </Card>
   );
@@ -188,6 +195,7 @@ function OfficialForm({ initial }: { initial: OfficialKeys }) {
     <Card>
       <CardHeader>
         <CardTitle>{t('officialMt')}</CardTitle>
+        <CardDescription>{t('keysSyncNotice')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form
