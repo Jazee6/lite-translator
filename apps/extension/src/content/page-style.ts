@@ -2,7 +2,9 @@ const STYLE_ID = 'lt-page-style';
 
 /** Hand-written page stylesheet for Translation nodes (architecture.md §5.3); no Tailwind here. */
 const CSS = `
+[data-lt-hidden] { display: none !important; }
 lt-translation { display: inline; }
+lt-translation[data-lt-break]:not([data-lt-only])::before { content: "\\A"; white-space: pre; }
 lt-translation[data-lt-block] { display: block; margin-top: 0.3em; }
 lt-translation[data-lt-only] { display: contents; }
 lt-translation:not([data-lt-only]) [data-lt-media] { display: none !important; }

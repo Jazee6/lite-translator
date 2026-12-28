@@ -7,9 +7,11 @@ import { createServer, type Server } from 'node:http';
  */
 export interface MockAi {
   url: string;
-  requests: { prompt: string }[];
+  requests: { prompt: string; instructions: string }[];
   /** While true, completions answer 500 (to exercise per-paragraph errors and retry). */
   failing: boolean;
+  /** While true, batch answers stop half way through, as if the output limit was reached. */
+  truncating: boolean;
   close(): Promise<void>;
 }
 
@@ -50,11 +52,12 @@ function chunk(content: string, finish: string | null = null) {
 }
 
 export async function startMockAi(): Promise<MockAi> {
-  const requests: { prompt: string }[] = [];
+  const requests: MockAi['requests'] = [];
   const mock: MockAi = {
     url: '',
     requests,
     failing: false,
+    truncating: false,
     close: () =>
       new Promise((r) => {
         server.closeAllConnections();
@@ -80,17 +83,20 @@ export async function startMockAi(): Promise<MockAi> {
       req.on('end', () => {
         const json = JSON.parse(body) as { messages: { role: string; content: string }[] };
         const prompt = json.messages.findLast((m) => m.role === 'user')?.content ?? '';
-        requests.push({ prompt });
+        const instructions = json.messages.find((m) => m.role === 'system')?.content ?? '';
+        requests.push({ prompt, instructions });
         if (mock.failing) {
           res.writeHead(500, { 'content-type': 'application/json' });
           return void res.end(JSON.stringify({ error: { message: 'mock failure' } }));
         }
-        const out = translate(prompt);
+        const whole = translate(prompt);
+        const cut = mock.truncating && prompt.startsWith('<p i=');
+        const out = cut ? whole.slice(0, whole.length / 2) : whole;
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         // Split mid-tag to exercise the streaming parser.
         const step = Math.max(1, Math.ceil(out.length / 4));
         for (let i = 0; i < out.length; i += step) res.write(chunk(out.slice(i, i + step)));
-        res.write(chunk('', 'stop'));
+        res.write(chunk('', cut ? 'length' : 'stop'));
         res.end('data: [DONE]\n\n');
       });
       return;

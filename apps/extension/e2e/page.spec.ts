@@ -22,7 +22,7 @@ test('popup translates the page, switches display mode and restores the original
 
   await popup.getByRole('button', { name: await msg(sw, 'translationOnly') }).click();
   await expect(page.locator('#p1')).toHaveText(/^\[ZH\] The quick brown fox/);
-  await expect(page.locator('#p2 a[href="https://example.com/docs"]')).toHaveCount(1);
+  await expect(page.locator('#p2 a[href="https://example.com/docs"]:visible')).toHaveCount(1);
 
   await popup.getByRole('button', { name: await msg(sw, 'bilingual') }).click();
   await expect(page.locator('#p1')).toHaveText(new RegExp('^' + p1));

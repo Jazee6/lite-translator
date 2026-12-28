@@ -89,13 +89,40 @@ const ATOM_TAGS = new Set([
 ]);
 
 export const OWN_TAG = 'LT-TRANSLATION';
-const LETTER = /\p{L}/u;
+export const LETTER = /\p{L}/u;
 
 export interface ParagraphCandidate {
   host: Element;
   nodes: Node[];
   anonymous: boolean;
+  /** Set off from its neighbours by a blank line (`<br><br>`) rather than by a block of its own. */
+  lineBreak: boolean;
 }
+
+export interface ScanResult {
+  paragraphs: ParagraphCandidate[];
+  /** Elements with text that are not rendered yet (a closed tab or accordion): scan them once shown. */
+  hidden: Element[];
+}
+
+/**
+ * Style lookups repeat for every ancestor of a node, yet cannot change within one synchronous
+ * pass over the page, so a pass remembers them.
+ */
+let pass: { hidden: Map<Element, boolean>; inline: Map<Element, boolean> } | undefined;
+export function stylePass<T>(fn: () => T): T {
+  if (pass) return fn();
+  pass = { hidden: new Map(), inline: new Map() };
+  try {
+    return fn();
+  } finally {
+    pass = undefined;
+  }
+}
+
+/** Text or element, as opposed to a comment. */
+export const isContent = (node: Node) =>
+  node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE;
 
 function isOwn(node: Node): boolean {
   return node.nodeType === Node.ELEMENT_NODE && (node as Element).tagName === OWN_TAG;
@@ -109,13 +136,32 @@ function isOptedOut(el: Element): boolean {
   );
 }
 
-export function shouldSkipBlock(el: Element): boolean {
-  return (
-    SKIP_TAGS.has(el.tagName.toUpperCase()) ||
-    isOwn(el) ||
-    isOptedOut(el) ||
-    el.hasAttribute('data-lt-p')
-  );
+function shouldSkipBlock(el: Element): boolean {
+  return SKIP_TAGS.has(el.tagName.toUpperCase()) || isOwn(el) || isOptedOut(el);
+}
+
+/** Inside something a scan from the top would never have entered: code, an opted-out element… */
+export function isExcluded(el: Element): boolean {
+  for (let e: Element | null = el; e; e = e === document.body ? null : e.parentElement)
+    if (
+      shouldSkipBlock(e) ||
+      ATOM_TAGS.has(e.tagName.toUpperCase()) ||
+      (e instanceof HTMLElement && isVisuallyHidden(e))
+    )
+      return true;
+  return false;
+}
+
+/** Where to scan for a changed element: an inline element belongs to the text around it. */
+export function scanRoot(el: Element): Element {
+  let root = el;
+  while (
+    root !== document.body &&
+    root.parentElement &&
+    INLINE_TAGS.has(root.tagName.toUpperCase())
+  )
+    root = root.parentElement;
+  return root;
 }
 
 /** Screen-reader-only text (`sr-only` and the like): out of flow, clipped to at most 1px. */
@@ -134,6 +180,15 @@ function isVisuallyHidden(el: HTMLElement): boolean {
 
 /** Not shown on screen (a closed popover tooltip, sr-only text); its text is not page content. */
 function isHidden(el: Element): boolean {
+  let hidden = pass?.hidden.get(el);
+  if (hidden === undefined) {
+    hidden = computeHidden(el);
+    pass?.hidden.set(el, hidden);
+  }
+  return hidden;
+}
+
+function computeHidden(el: Element): boolean {
   if (!(el instanceof HTMLElement) || el === document.body) return false;
   // `display: contents` draws no box of its own, so checkVisibility() is false even though its
   // children show; they are checked one by one instead.
@@ -167,73 +222,128 @@ export function isInlineFlexItem(el: Element): boolean {
   return !!parent && INLINE_TAGS.has(el.tagName.toUpperCase()) && isFlowContainer(parent);
 }
 
+function isInline(el: Element): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (INLINE_TAGS.has(tag)) return true;
+  if (tag.includes('-')) return getComputedStyle(el).display.startsWith('inline');
+  return false;
+}
+
+/** Inline element whose whole subtree is one piece of running text. */
+function isInlineDeep(el: Element): boolean {
+  const cached = pass?.inline.get(el);
+  if (cached !== undefined) return cached;
+  const ok =
+    isInline(el) &&
+    (isAtom(el) ||
+      ([...el.children].every(isInlineDeep) && textRuns([...el.childNodes]).length < 2));
+  pass?.inline.set(el, ok);
+  return ok;
+}
+
 export class Scanner {
-  private readonly inlineCache = new WeakMap<Element, boolean>();
-  /** Nodes already part of a Paragraph (anonymous runs are tracked here). */
-  readonly claimed = new WeakSet<Node>();
+  /** `isClaimed`: the node already is, or belongs to, a Paragraph. */
+  constructor(private readonly isClaimed: (node: Node) => boolean) {}
 
-  private isInline(el: Element): boolean {
-    const tag = el.tagName.toUpperCase();
-    if (INLINE_TAGS.has(tag)) return true;
-    if (tag.includes('-')) return getComputedStyle(el).display.startsWith('inline');
-    return false;
+  scan(root: Element): ScanResult {
+    const out: ScanResult = { paragraphs: [], hidden: [] };
+    stylePass(() => this.visit(root, out));
+    return out;
   }
 
-  /** Inline element whose whole subtree is inline. */
-  isInlineDeep(el: Element): boolean {
-    const cached = this.inlineCache.get(el);
-    if (cached !== undefined) return cached;
-    let ok = this.isInline(el);
-    if (ok && !isAtom(el)) {
-      for (const child of el.children) {
-        if (!this.isInlineDeep(child)) {
-          ok = false;
-          break;
-        }
-      }
-    }
-    this.inlineCache.set(el, ok);
-    return ok;
-  }
-
-  scan(root: Element, out: ParagraphCandidate[] = []): ParagraphCandidate[] {
-    if (shouldSkipBlock(root)) return out;
-    if (isHidden(root)) return out;
+  private visit(root: Element, out: ScanResult): void {
+    if (shouldSkipBlock(root) || this.isClaimed(root)) return;
+    if (isHidden(root)) return defer(root, out);
     const children = [...root.childNodes];
-    const flow = isFlowContainer(root);
-    const items = flow ? textItems(children) : [];
+    const items = isFlowContainer(root) ? textItems(children) : [];
     // A flex row around one label (an icon plus text, say): the label hosts the translation, so it
     // stays on the label's line instead of becoming a squeezed flex item of its own.
     const only = items.length === 1 ? items[0] : undefined;
-    if (only?.nodeType === Node.ELEMENT_NODE) return this.scan(only as Element, out);
+    if (only?.nodeType === Node.ELEMENT_NODE) {
+      for (const n of children) if (n !== only) deferHidden(n, out);
+      return this.visit(only as Element, out);
+    }
     const split = items.length > 1;
-    const hasBlock = children.some(
-      (n) => n.nodeType === Node.ELEMENT_NODE && !this.isInlineDeep(n as Element),
-    );
-    if (!hasBlock && !split) {
+    const whole =
+      !split &&
+      !children.some(
+        (n) =>
+          this.isClaimed(n) ||
+          (n.nodeType === Node.ELEMENT_NODE && !isOwn(n) && !isInlineDeep(n as Element)),
+      ) &&
+      textRuns(children).length < 2;
+    if (whole) {
       if (hasText(children))
-        out.push({ host: root, nodes: children.filter((n) => !isOwn(n)), anonymous: false });
-      return out;
+        out.paragraphs.push({
+          host: root,
+          nodes: children.filter((n) => isContent(n) && !isOwn(n)),
+          anonymous: false,
+          lineBreak: false,
+        });
+      else for (const n of children) deferHidden(n, out);
+      return;
     }
     let run: Node[] = [];
     const flush = () => {
-      if (hasText(run) && !run.some((n) => this.claimed.has(n)))
-        out.push({ host: root, nodes: run, anonymous: true });
+      const runs = textRuns(run);
+      for (const { nodes, lineBreak } of runs)
+        out.paragraphs.push({ host: root, nodes, anonymous: true, lineBreak });
+      if (!runs.length) for (const n of run) deferHidden(n, out);
       run = [];
     };
     for (const n of children) {
-      if (isOwn(n)) {
+      if (isOwn(n) || this.isClaimed(n)) {
         flush();
-      } else if (n.nodeType === Node.ELEMENT_NODE && (split || !this.isInlineDeep(n as Element))) {
+      } else if (n.nodeType === Node.ELEMENT_NODE && (split || !isInlineDeep(n as Element))) {
         flush();
-        if (!isAtom(n as Element)) this.scan(n as Element, out);
-      } else if (n.nodeType === Node.TEXT_NODE || n.nodeType === Node.ELEMENT_NODE) {
+        if (!ATOM_TAGS.has((n as Element).tagName.toUpperCase())) this.visit(n as Element, out);
+      } else if (isContent(n)) {
         run.push(n);
       }
     }
     flush();
-    return out;
   }
+}
+
+/** Remember an unrendered element; screen-reader-only text is rendered and never becomes visible. */
+function defer(el: Element, out: ScanResult) {
+  if (!el.checkVisibility() && LETTER.test(textOf(el))) out.hidden.push(el);
+}
+
+function deferHidden(n: Node, out: ScanResult) {
+  if (n.nodeType !== Node.ELEMENT_NODE) return;
+  const el = n as Element;
+  if (!shouldSkipBlock(el) && !ATOM_TAGS.has(el.tagName.toUpperCase()) && isHidden(el))
+    defer(el, out);
+}
+
+/** Runs of text separated by blank lines: two or more `<br>` with nothing in between. */
+function textRuns(nodes: Node[]): { nodes: Node[]; lineBreak: boolean }[] {
+  const runs: { nodes: Node[]; lineBreak: boolean }[] = [];
+  let run: Node[] = [];
+  let gap: Node[] = [];
+  let breaks = 0;
+  let after = false;
+  const end = () => {
+    if (hasText(run)) runs.push({ nodes: run, lineBreak: after || breaks >= 2 });
+    after = breaks >= 2;
+    run = [];
+  };
+  for (const n of nodes) {
+    const br = n.nodeType === Node.ELEMENT_NODE && (n as Element).tagName === 'BR';
+    if (br || !isContent(n) || (n.nodeType === Node.TEXT_NODE && !textOf(n).trim())) {
+      gap.push(n);
+      if (br) breaks++;
+      continue;
+    }
+    if (breaks >= 2) end();
+    else if (run.length) run.push(...gap);
+    run.push(n);
+    gap = [];
+    breaks = 0;
+  }
+  end();
+  return runs;
 }
 
 /** Flex or grid items that carry text: each element child, and the first text node of each run. */
@@ -256,16 +366,21 @@ function textItems(children: Node[]): Node[] {
 }
 
 /** Meaningful text: at least 2 characters and one letter, ignoring atoms. */
-function hasText(nodes: Node[]): boolean {
+function hasText(nodes: Iterable<Node>): boolean {
   let text = '';
-  const walk = (n: Node) => {
-    if (n.nodeType === Node.TEXT_NODE) text += n.nodeValue ?? '';
-    else if (n.nodeType === Node.ELEMENT_NODE && !isAtom(n as Element) && !isOwn(n))
-      n.childNodes.forEach(walk);
+  // Stops at the first evidence: this runs again for every nested flex container.
+  const walk = (list: Iterable<Node>): boolean => {
+    for (const n of list) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        text = (text + (n.nodeValue ?? '')).trimStart();
+        if (text.trimEnd().length >= 2 && LETTER.test(text)) return true;
+      } else if (n.nodeType === Node.ELEMENT_NODE && !isOwn(n) && !isAtom(n as Element)) {
+        if (walk(n.childNodes)) return true;
+      }
+    }
+    return false;
   };
-  nodes.forEach(walk);
-  const trimmed = text.trim();
-  return trimmed.length >= 2 && LETTER.test(trimmed);
+  return walk(nodes);
 }
 
 function textOf(n: Node): string {
@@ -309,6 +424,8 @@ export function encodeParagraph(nodes: Node[]): EncodedParagraph<Node> {
   return encodeInline(toInline(nodes));
 }
 
+export const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+
 export function plainText(nodes: Node[]): string {
-  return nodes.map(textOf).join('').replace(/\s+/g, ' ').trim();
+  return collapse(nodes.map(textOf).join(''));
 }

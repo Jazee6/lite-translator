@@ -30,6 +30,8 @@ export interface PageState {
   total: number;
   fallback?: { from: string; to: string };
   builtinNeedsDownload?: boolean;
+  /** Source Language of the pack the Built-in Engine lacks. */
+  builtinSourceLang?: string;
 }
 
 /**

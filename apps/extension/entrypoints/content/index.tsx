@@ -29,7 +29,8 @@ export default defineContentScript({
       void sendMessage('pageActiveChanged', page.status !== 'idle').catch(() => {});
 
     const start = async (engineId?: string) => {
-      sourceLang ??= await detectPageLanguage();
+      // A single-page app may have moved on to other content; our own translations must not count.
+      if (page.status === 'idle') sourceLang = await detectPageLanguage();
       const c = await refresh();
       page.start({
         sourceLang,

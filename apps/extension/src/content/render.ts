@@ -1,21 +1,24 @@
 import type { InlineOutput } from '@lite/core';
 import type { DisplayMode, TranslationStyle } from '../settings';
-import { isInlineFlexItem, isVisualAtom, OWN_TAG } from './paragraphs';
+import { collapse, isContent, isInlineFlexItem, isVisualAtom, OWN_TAG } from './paragraphs';
 
 export interface RenderTarget {
   host: Element;
   nodes: Node[];
   anonymous: boolean;
+  lineBreak: boolean;
   wrapper?: HTMLElement;
-  /** Original nodes removed while in Translation Only mode. */
-  detached?: boolean;
+  /** Translation Only: the text taken out of each original text node (ADR-0005). */
+  blanked?: Map<Text, string>;
 }
 
 /** Characters up to which an inline flex-item translation counts as a label. */
 const SHORT_LABEL = 20;
 const NBSP = String.fromCharCode(0xa0);
+const HIDDEN = 'data-lt-hidden';
 
 function isBlockHost(t: RenderTarget): boolean {
+  if (t.lineBreak) return false;
   // A link in a flex nav is blockified, yet a line break would double the nav's height.
   if (!t.anonymous && isInlineFlexItem(t.host)) return false;
   const display = getComputedStyle(t.host).display;
@@ -45,6 +48,8 @@ function ensureWrapper(t: RenderTarget, style: TranslationStyle): HTMLElement {
   const w = document.createElement(OWN_TAG.toLowerCase());
   w.setAttribute('data-lt-style', style);
   if (isBlockHost(t)) w.setAttribute('data-lt-block', '');
+  // The original's own <br> then ends the translation's line, so the spacing stays the same.
+  if (t.lineBreak) w.setAttribute('data-lt-break', '');
   if (t.anonymous) (t.nodes.at(-1) as ChildNode).after(w);
   else t.host.append(w);
   t.wrapper = w;
@@ -102,25 +107,54 @@ export function showTranslation(
     content.reduce((n, c) => n + (c.textContent ?? '').trim().length, 0) <= SHORT_LABEL;
   w.toggleAttribute('data-lt-nowrap', label);
   w.replaceChildren(
-    ...(w.hasAttribute('data-lt-block') ? [] : [document.createTextNode(label ? NBSP : ' ')]),
+    ...(w.hasAttribute('data-lt-block') || t.lineBreak
+      ? []
+      : [document.createTextNode(label ? NBSP : ' ')]),
     ...content,
   );
   applyMode(t, mode);
 }
 
-/** Switch between Bilingual and Translation Only without re-translating. */
+/**
+ * Switch between Bilingual and Translation Only without re-translating. The originals stay where
+ * they are, only emptied or hidden: frameworks such as React keep references to them and crash
+ * when one has left its parent (ADR-0005).
+ */
 export function applyMode(t: RenderTarget, mode: DisplayMode) {
   const w = t.wrapper;
   if (!w || w.hasAttribute('data-lt-state')) return;
-  if (mode === 'translation-only' && !t.detached) {
-    for (const n of t.nodes) (n as ChildNode).remove();
+  if (mode === 'translation-only' && !t.blanked) {
+    t.blanked = new Map();
+    for (const n of t.nodes) {
+      if (n instanceof Text) {
+        t.blanked.set(n, n.data);
+        n.data = '';
+      } else if (n instanceof Element) n.setAttribute(HIDDEN, '');
+    }
     w.setAttribute('data-lt-only', '');
-    t.detached = true;
-  } else if (mode === 'bilingual' && t.detached) {
-    w.before(...t.nodes);
+  } else if (mode === 'bilingual' && t.blanked) {
+    reveal(t);
     w.removeAttribute('data-lt-only');
-    t.detached = false;
   }
+}
+
+function reveal(t: RenderTarget) {
+  // Text the page has written in the meantime is newer than ours.
+  for (const [n, text] of t.blanked ?? []) if (!n.data) n.data = text;
+  t.blanked = undefined;
+  for (const n of t.nodes) if (n instanceof Element) n.removeAttribute(HIDDEN);
+}
+
+/** The original text as it is on the page now, whatever the display mode. */
+export function sourceText(t: RenderTarget): string {
+  const nodes = t.anonymous
+    ? t.nodes.filter((n) => n.parentNode === t.host)
+    : [...t.host.childNodes].filter((n) => n !== t.wrapper && isContent(n));
+  return collapse(
+    nodes
+      .map((n) => (n instanceof Text && !n.data && t.blanked?.get(n)) || (n.textContent ?? ''))
+      .join(''),
+  );
 }
 
 export function setStyle(t: RenderTarget, style: TranslationStyle) {
@@ -128,8 +162,7 @@ export function setStyle(t: RenderTarget, style: TranslationStyle) {
 }
 
 export function restore(t: RenderTarget) {
-  if (t.detached && t.wrapper) t.wrapper.before(...t.nodes);
-  t.detached = false;
+  if (t.blanked) reveal(t);
   t.wrapper?.remove();
   t.wrapper = undefined;
 }

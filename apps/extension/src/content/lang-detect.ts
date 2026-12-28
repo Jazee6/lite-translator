@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import { isSameLanguage, normalizeLang } from '@lite/core';
+import { normalizeLang } from '@lite/core';
 
 /** Detect a language with Chrome's built-in CLD (chrome.i18n.detectLanguage). */
 async function detect(text: string): Promise<string | undefined> {
@@ -18,9 +18,7 @@ export async function detectPageLanguage(): Promise<string | undefined> {
   return (await detect(sample)) ?? normalizeLang(document.documentElement.lang);
 }
 
-/** Skip a Paragraph that is reliably already in the Target Language. */
-export async function isAlreadyTarget(text: string, targetLang: string): Promise<boolean> {
-  if (text.length < 20) return false;
-  const lang = await detect(text);
-  return !!lang && isSameLanguage(lang, targetLang);
+/** Source Language of one Paragraph; undefined when it is too short to tell reliably. */
+export async function detectParagraphLanguage(text: string): Promise<string | undefined> {
+  return text.length < 20 ? undefined : normalizeLang(await detect(text));
 }

@@ -187,9 +187,11 @@ export function App() {
               variant="outline"
               disabled={builtin.progress !== undefined && builtin.progress < 100}
               onClick={() =>
-                void builtin.download(page.sourceLang, general.targetLang).then(async (ok) => {
-                  if (ok) await send(sendMessage('restartPage', { engineId: 'builtin' }, tabId));
-                })
+                void builtin
+                  .download(page.builtinSourceLang, general.targetLang)
+                  .then(async (ok) => {
+                    if (ok) await send(sendMessage('restartPage', { engineId: 'builtin' }, tabId));
+                  })
               }
             >
               {t('downloadLanguagePack')}
