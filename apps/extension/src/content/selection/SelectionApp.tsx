@@ -3,17 +3,19 @@ import { Alert, AlertDescription } from '@lite/ui/components/alert';
 import { Button } from '@lite/ui/components/button';
 import { Card, CardContent, CardFooter } from '@lite/ui/components/card';
 import { Spinner } from '@lite/ui/components/spinner';
-import { CopyIcon, LanguagesIcon, PanelRightIcon, XIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, LanguagesIcon, PanelRightIcon, XIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { EngineInfo } from '../../engine-catalog';
 import { t } from '../../i18n';
 import { sendMessage, type ContentConfig } from '../../messaging';
 import { StreamClient } from '../../stream-client';
+import { EngineSelect } from '../../ui/EngineSelect';
 import { IconButton } from '../../ui/IconButton';
 import { LanguageSelect } from '../../ui/LanguageSelect';
 
 const MAX_SELECTION = 3000;
 const TRANSLATION_TAG = 'lt-translation';
-const PANEL_WIDTH = 360;
+const PANEL_WIDTH = 400;
 
 interface Anchor {
   text: string;
@@ -25,6 +27,35 @@ interface Anchor {
 interface Props {
   host: HTMLElement;
   getConfig: () => ContentConfig;
+}
+
+/**
+ * Where the selected text starts and ends. The range's own box is no use here: once a block is
+ * selected as a whole it counts in full, and its right edge can be far from the text.
+ */
+function selectedTextRects(range: Range): { first: DOMRect; last: DOMRect } | undefined {
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  walker.currentNode = range.startContainer;
+  let first: DOMRect | undefined;
+  let last: DOMRect | undefined;
+  let entered = false;
+  for (let n: Node | null = walker.currentNode; n; n = walker.nextNode()) {
+    if (!(n instanceof Text)) continue;
+    if (!range.intersectsNode(n)) {
+      if (entered) break;
+      continue;
+    }
+    entered = true;
+    if (!n.data.trim()) continue;
+    const part = document.createRange();
+    part.selectNodeContents(n);
+    if (n === range.startContainer) part.setStart(n, range.startOffset);
+    if (n === range.endContainer) part.setEnd(n, range.endOffset);
+    const rects = [...part.getClientRects()].filter((r) => r.width && r.height);
+    first ??= rects[0];
+    last = rects.at(-1) ?? last;
+  }
+  return first && last && { first, last };
 }
 
 function readSelection(): Anchor | undefined {
@@ -46,9 +77,9 @@ function readSelection(): Anchor | undefined {
   }
   text = text.trim();
   if (!text || text.length > MAX_SELECTION) return undefined;
-  const rect = range.getBoundingClientRect();
-  if (!rect.width && !rect.height) return undefined;
-  return { text, x: rect.right, top: rect.top, bottom: rect.bottom };
+  const rects = selectedTextRects(range);
+  if (!rects) return undefined;
+  return { text, x: rects.last.right, top: rects.first.top, bottom: rects.last.bottom };
 }
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
@@ -58,7 +89,11 @@ export function SelectionApp({ host, getConfig }: Props) {
   const [anchor, setAnchor] = useState<Anchor>();
   const [open, setOpen] = useState(false);
   const [targetLang, setTargetLang] = useState<string>();
+  const [engines, setEngines] = useState<EngineInfo[]>([]);
+  /** Picked in this panel; the Default Engine applies again to the next selection. */
+  const [engineId, setEngineId] = useState<string>();
   const [text, setText] = useState('');
+  const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
   const client = useRef<StreamClient>(null);
@@ -69,20 +104,25 @@ export function SelectionApp({ host, getConfig }: Props) {
     setAnchor(undefined);
     setOpen(false);
     setStatus('idle');
+    setEngineId(undefined);
   }, []);
 
   const translate = useCallback(
-    (a: Anchor, target?: string) => {
+    (a: Anchor, target?: string, engine?: string) => {
       client.current ??= new StreamClient();
       if (batch.current) client.current.cancel(batch.current);
       setOpen(true);
       setStatus('loading');
       setText('');
       setError('');
+      setCopied(false);
+      // Providers may have changed since the last panel.
+      void sendMessage('listEngines', undefined).then(setEngines, () => {});
       let acc = '';
       batch.current = client.current.send(
         {
           scene: 'selection',
+          engineId: engine ?? getConfig().defaultEngineId,
           items: [{ id: 's', text: escapeText(a.text) }],
           targetLang: target ?? getConfig().targetLang,
         },
@@ -93,6 +133,8 @@ export function SelectionApp({ host, getConfig }: Props) {
           } else if (m.type === 'done') {
             setText(stripPlaceholders(m.text));
             setStatus('done');
+            // A Free MT fallback answers with another engine than the one asked.
+            setEngineId(m.engineId);
           } else if (m.type === 'error') {
             setError(m.message);
             setStatus('error');
@@ -170,7 +212,16 @@ export function SelectionApp({ host, getConfig }: Props) {
       <CardContent className="max-h-64 overflow-auto text-sm leading-relaxed whitespace-pre-wrap">
         {status === 'error' ? (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription className="flex flex-col items-start gap-2">
+              {error}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => translate(anchor, targetLang, engineId)}
+              >
+                {t('retry')}
+              </Button>
+            </AlertDescription>
           </Alert>
         ) : text ? (
           text
@@ -181,41 +232,51 @@ export function SelectionApp({ host, getConfig }: Props) {
       <CardFooter align="end">
         <LanguageSelect
           size="sm"
-          className="mr-auto"
+          className="w-28 shrink-0"
           aria-label={t('targetLanguage')}
           value={targetLang ?? getConfig().targetLang}
           onChange={(e) => {
             setTargetLang(e.target.value);
-            translate(anchor, e.target.value);
+            translate(anchor, e.target.value, engineId);
           }}
         />
-        {status === 'error' ? (
-          <Button size="sm" variant="outline" onClick={() => translate(anchor, targetLang)}>
-            {t('retry')}
-          </Button>
-        ) : null}
-        <IconButton
-          size="icon-sm"
-          variant="ghost"
-          label={t('copy')}
-          disabled={status !== 'done'}
-          // navigator.clipboard is missing on http pages.
-          onClick={() => void navigator.clipboard?.writeText(text).catch(() => {})}
-        >
-          <CopyIcon />
-        </IconButton>
-        <IconButton
-          size="icon-sm"
-          variant="ghost"
-          label={t('openSidePanel')}
-          tooltip={t('openSidePanel')}
-          onClick={() => void sendMessage('openSidePanel', undefined).catch(() => {})}
-        >
-          <PanelRightIcon />
-        </IconButton>
-        <IconButton size="icon-sm" variant="ghost" label={t('close')} onClick={close}>
-          <XIcon />
-        </IconButton>
+        <EngineSelect
+          size="sm"
+          className="min-w-0 flex-1"
+          aria-label={t('engine')}
+          engines={engines}
+          value={engineId ?? getConfig().defaultEngineId}
+          onChange={(e) => {
+            setEngineId(e.target.value);
+            translate(anchor, targetLang, e.target.value);
+          }}
+        />
+        <div className="flex shrink-0">
+          <IconButton
+            label={t('copy')}
+            tooltip={copied ? t('copied') : t('copy')}
+            disabled={status !== 'done'}
+            // navigator.clipboard is missing on http pages.
+            onClick={() =>
+              void navigator.clipboard?.writeText(text).then(
+                () => setCopied(true),
+                () => {},
+              )
+            }
+          >
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </IconButton>
+          <IconButton
+            label={t('openSidePanel')}
+            tooltip={t('openSidePanel')}
+            onClick={() => void sendMessage('openSidePanel', undefined).catch(() => {})}
+          >
+            <PanelRightIcon />
+          </IconButton>
+          <IconButton label={t('close')} onClick={close}>
+            <XIcon />
+          </IconButton>
+        </div>
       </CardFooter>
     </Card>
   );

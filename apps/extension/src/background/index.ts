@@ -1,6 +1,7 @@
 import { browser } from '#imports';
 import { evaluateAutoTranslate } from '@lite/core';
 import { createAiEngine } from '@lite/engines';
+import { listEngineInfos } from '../engine-catalog';
 import { t } from '../i18n';
 import { onMessage, sendMessage } from '../messaging';
 import { lockStorageToTrustedContexts } from '../platform/storage-access';
@@ -49,6 +50,8 @@ export function startBackground() {
       autoDecision: evaluateAutoTranslate(rules, data),
     };
   });
+
+  onMessage('listEngines', () => listEngineInfos());
 
   watchGeneral(() => void broadcastConfigChanged());
   watchAutoRules(() => void broadcastConfigChanged());

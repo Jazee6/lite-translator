@@ -1,5 +1,6 @@
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import type { AutoTranslateDecision } from '@lite/core';
+import type { EngineInfo } from './engine-catalog';
 import type {
   DisplayMode,
   ProviderSetting,
@@ -40,6 +41,8 @@ export interface PageState {
  */
 interface ProtocolMap {
   getContentConfig(data: { hostname: string; sourceLang?: string }): ContentConfig;
+  /** Ids and names only: content scripts cannot read storage, and must not see keys. */
+  listEngines(): EngineInfo[];
   openSidePanel(): void;
   /** Content → service worker: the page left or entered the idle state (context menu title). */
   pageActiveChanged(active: boolean): void;
