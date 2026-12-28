@@ -7,6 +7,7 @@ lt-translation { display: inline; }
 lt-translation[data-lt-break]:not([data-lt-only])::before { content: "\\A"; white-space: pre; }
 lt-translation[data-lt-block] { display: block; margin-top: 0.3em; }
 lt-translation[data-lt-only] { display: contents; }
+lt-translation[data-lt-unfit]:not([data-lt-only]) { display: none; }
 lt-translation:not([data-lt-only]) [data-lt-media] { display: none !important; }
 lt-translation[data-lt-nowrap] { white-space: nowrap; }
 lt-translation[data-lt-style="muted"]:not([data-lt-only]) { opacity: 0.78; }

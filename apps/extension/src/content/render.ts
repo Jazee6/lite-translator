@@ -8,6 +8,12 @@ export interface RenderTarget {
   anonymous: boolean;
   lineBreak: boolean;
   wrapper?: HTMLElement;
+  /** Sets the translation apart from an original on the same line. */
+  gap?: Text;
+  /** The translation is a label that must not wrap. */
+  nowrap?: boolean;
+  /** Where the translation goes unless there is no room (see fit.ts). */
+  block?: boolean;
   /** Translation Only: the text taken out of each original text node (ADR-0005). */
   blanked?: Map<Text, string>;
 }
@@ -59,7 +65,8 @@ function ensureWrapper(t: RenderTarget, style: TranslationStyle): HTMLElement {
   if (t.wrapper) return t.wrapper;
   const w = document.createElement(OWN_TAG.toLowerCase());
   w.setAttribute('data-lt-style', style);
-  if (isBlockHost(t)) w.setAttribute('data-lt-block', '');
+  t.block = isBlockHost(t);
+  w.toggleAttribute('data-lt-block', t.block);
   // The original's own <br> then ends the translation's line, so the spacing stays the same.
   if (t.lineBreak) w.setAttribute('data-lt-break', '');
   if (t.anonymous) (t.nodes.at(-1) as ChildNode).after(w);
@@ -112,19 +119,31 @@ export function showTranslation(
   w.removeAttribute('data-lt-state');
   // A short label (a badge, a nav item) in a tight flex row: keep it whole instead of letting
   // the row squeeze it into a column of single characters.
-  const label =
-    !w.hasAttribute('data-lt-block') &&
+  t.nowrap =
+    !t.block &&
     !t.anonymous &&
     isInlineFlexItem(t.host) &&
     content.reduce((n, c) => n + (c.textContent ?? '').trim().length, 0) <= SHORT_LABEL;
-  w.toggleAttribute('data-lt-nowrap', label);
-  w.replaceChildren(
-    ...(w.hasAttribute('data-lt-block') || t.lineBreak
-      ? []
-      : [document.createTextNode(label ? NBSP : ' ')]),
-    ...content,
-  );
+  t.gap = document.createTextNode('');
+  w.replaceChildren(t.gap, ...content);
+  setLayout(t, 'natural');
   applyMode(t, mode);
+}
+
+/**
+ * `natural`: below a block, beside inline text. `same-line`: beside the original in any case.
+ * `hidden`: no room for it in Bilingual mode.
+ */
+export function setLayout(t: RenderTarget, layout: 'natural' | 'same-line' | 'hidden') {
+  const w = t.wrapper;
+  if (!w) return;
+  w.toggleAttribute('data-lt-unfit', layout === 'hidden');
+  if (layout === 'hidden') return;
+  const block = !!t.block && layout === 'natural';
+  const nowrap = !!t.nowrap || layout === 'same-line';
+  w.toggleAttribute('data-lt-block', block);
+  w.toggleAttribute('data-lt-nowrap', nowrap);
+  if (t.gap) t.gap.data = block || t.lineBreak ? '' : nowrap ? NBSP : ' ';
 }
 
 /**
@@ -143,10 +162,14 @@ export function applyMode(t: RenderTarget, mode: DisplayMode) {
         n.data = '';
       } else if (n instanceof Element) n.setAttribute(HIDDEN, '');
     }
+    setLayout(t, 'natural');
+    // With no original to be set apart from, the space could end up on a line of its own.
+    if (t.gap) t.gap.data = '';
     w.setAttribute('data-lt-only', '');
   } else if (mode === 'bilingual' && t.blanked) {
     reveal(t);
     w.removeAttribute('data-lt-only');
+    setLayout(t, 'natural');
   }
 }
 

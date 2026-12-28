@@ -300,6 +300,68 @@ test('a short label in a tight flex row is not broken apart', async ({ context, 
   expect(lines).toBe(1);
 });
 
+test('labels in fixed-height boxes stay on one line or go untranslated', async ({
+  context,
+  sw,
+  mock,
+  extensionId,
+}) => {
+  await seed(sw, mock, { alwaysSite: true });
+  const page = await context.newPage();
+  await page.goto(mock.url + '/page');
+  await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await page.evaluate(() => {
+    const pill = 'display:inline-flex;align-items:center;height:40px;line-height:40px;';
+    const box = document.createElement('div');
+    box.innerHTML =
+      `<div><a id="wide" href="#" style="${pill}"><div>Sign in</div></a></div>` +
+      `<div><a id="tight" href="#" style="${pill}width:70px"><div>Watch</div></a></div>` +
+      '<div id="bar" style="display:flex;height:56px;align-items:center"><div style="display:flex"><span id="login">' +
+      '<a href="#" style="display:block;padding:8px">Log in</a></span>' +
+      '<a id="join" href="#" style="display:flex;padding:8px;white-space:nowrap">Create account</a></div></div>' +
+      '<div style="width:300px"><div id="grows">Growing box</div></div>';
+    document.querySelector('main')!.append(box);
+  });
+  const tr = (id: string) => page.locator(`#${id} lt-translation`);
+  const top = (sel: string) =>
+    page.locator(sel).evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects()[0]!.top;
+    });
+
+  // Room beside the original: same line, inside the button.
+  await expect(tr('wide')).toHaveText('[ZH] Sign in');
+  await expect(tr('wide')).toBeVisible();
+  expect(Math.abs((await top('#wide > div')) - (await top('#wide lt-translation')))).toBeLessThan(
+    6,
+  );
+  // No room at all: the original stays as it was.
+  await expect(tr('tight')).toHaveText('[ZH] Watch');
+  await expect(tr('tight')).toBeHidden();
+  // One label that does not fit must not cost its neighbour the translation.
+  await expect(tr('login')).toBeHidden();
+  await expect(tr('join')).toBeVisible();
+  // A box that can grow keeps the translation on a line of its own.
+  await expect(tr('grows')).toHaveCSS('display', 'block');
+
+  // Translation Only always has room, and adds no line for the space that set it apart.
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.bringToFront();
+  await popup.reload();
+  const setMode = async (label: string) =>
+    popup.getByRole('button', { name: await msg(sw, label) }).click();
+  await setMode('translationOnly');
+  await expect(page.locator('#tight lt-translation[data-lt-only]')).toHaveCount(1);
+  await expect(page.locator('#login lt-translation a')).toBeVisible();
+  expect(await tr('join').textContent()).toMatch(/^\[ZH\]/);
+  await setMode('bilingual');
+  await expect(page.locator('#wide lt-translation[data-lt-only]')).toHaveCount(0);
+  await expect(tr('tight')).toBeHidden();
+  await expect(tr('wide')).toBeVisible();
+});
+
 test('translations identical to the original are not shown', async ({ context, sw, mock }) => {
   await seed(sw, mock, { alwaysSite: true });
   const page = await context.newPage();

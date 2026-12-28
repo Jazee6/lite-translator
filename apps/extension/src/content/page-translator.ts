@@ -12,6 +12,7 @@ import { NEEDS_DOWNLOAD } from '../platform/builtin';
 import type { DisplayMode, TranslationStyle } from '../settings';
 import { StreamClient } from '../stream-client';
 import type { ServerMessage } from '../stream-protocol';
+import { fitLabels } from './fit';
 import { detectParagraphLanguage, guessParagraphLanguage } from './lang-detect';
 import { injectPageStyle, removePageStyle } from './page-style';
 import {
@@ -94,6 +95,8 @@ export class PageTranslator {
   /** Paragraphs the page has changed → time of the last change. */
   private readonly dirty = new Map<Paragraph, number>();
   private changes = new WeakMap<Node, { seen: Set<string>; count: number }>();
+  /** Translations just shown, to be fitted into the page before the next paint. */
+  private readonly unfitted = new Set<Paragraph>();
   private seq = 0;
   private fallback?: { from: string; to: string };
   private builtinNeedsDownload = false;
@@ -168,6 +171,7 @@ export class PageTranslator {
     this.batches.clear();
     this.pendingRoots.clear();
     this.dirty.clear();
+    this.unfitted.clear();
     removePageStyle();
   }
 
@@ -177,12 +181,22 @@ export class PageTranslator {
     this.write(() => {
       for (const p of this.paragraphs.values()) applyMode(p, mode);
     });
+    if (mode === 'bilingual') for (const p of this.paragraphs.values()) this.fitSoon(p);
   }
 
   setStyle(style: TranslationStyle) {
     if (!this.opts) return;
     this.opts.style = style;
     for (const p of this.paragraphs.values()) setStyle(p, style);
+  }
+
+  private fitSoon(p: Paragraph) {
+    if (!this.unfitted.size)
+      requestAnimationFrame(() => {
+        this.write(() => fitLabels(this.unfitted));
+        this.unfitted.clear();
+      });
+    this.unfitted.add(p);
   }
 
   /** Change the page without mistaking that for a change made by the page itself. */
@@ -495,6 +509,7 @@ export class PageTranslator {
       const decoded = decodeInline(m.text, p.encoded.slots);
       showTranslation(p, this.opts.style, this.opts.displayMode, buildNodes(decoded.nodes));
       p.state = 'done';
+      this.fitSoon(p);
     } else {
       this.fail(p, m.message);
     }
