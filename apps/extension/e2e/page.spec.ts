@@ -19,6 +19,7 @@ test('popup translates the page, switches display mode and restores the original
   await popup.reload();
   await popup.getByRole('button', { name: await msg(sw, 'translatePage') }).click();
   await expect(page.locator('#p1 lt-translation')).toContainText('[ZH]');
+  await expect(popup.getByText(await msg(sw, 'progress', ['4', '4']))).toBeVisible();
 
   await popup.getByRole('button', { name: await msg(sw, 'translationOnly') }).click();
   await expect(page.locator('#p1')).toHaveText(/^\[ZH\] The quick brown fox/);

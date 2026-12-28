@@ -70,7 +70,8 @@ export function App() {
   }, [refreshPage]);
 
   useEffect(() => {
-    if (tab?.id === undefined || page?.status !== 'translating') return;
+    // Not only while "translating": paragraphs queue up shortly after the start and on scroll.
+    if (tab?.id === undefined || (page?.status ?? 'idle') === 'idle') return;
     const timer = setInterval(() => void refreshPage(tab.id!), 700);
     return () => clearInterval(timer);
   }, [tab?.id, page?.status, refreshPage]);
